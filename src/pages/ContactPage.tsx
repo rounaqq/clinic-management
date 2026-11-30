@@ -58,7 +58,7 @@ export function ContactPage() {
           </h1>
           <p className="mt-4 max-w-2xl text-lg text-slate-300">
             Have a question about our six specialities, clinic hours, or appointment scheduling?
-            Send us a simulated message below.
+            Send our clinic desk a message below.
           </p>
         </div>
       </section>
@@ -129,7 +129,7 @@ export function ContactPage() {
               Send a Message
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Prototype form — submissions are simulated and not stored.
+              Demo contact desk — please do not submit sensitive personal health information.
             </p>
 
             {ticketId ? (
@@ -138,7 +138,7 @@ export function ContactPage() {
                   <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
                   <div>
                     <h3 className="font-display text-lg font-bold text-emerald-950">
-                      Message Received (Simulated)
+                      Message Received
                     </h3>
                     <p className="mt-1 text-sm text-emerald-800">
                       Reference ID: <strong className="font-mono">{ticketId}</strong>. Thank you for

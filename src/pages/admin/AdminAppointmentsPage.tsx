@@ -197,6 +197,7 @@ export function AdminAppointmentsPage() {
                   <th className="px-4 py-3.5">Patient</th>
                   <th className="px-4 py-3.5">Doctor &amp; Speciality</th>
                   <th className="px-4 py-3.5">Date &amp; Time</th>
+                  <th className="px-4 py-3.5">Fee</th>
                   <th className="px-4 py-3.5">Status</th>
                   <th className="px-4 py-3.5 text-right">Actions</th>
                 </tr>
@@ -220,6 +221,14 @@ export function AdminAppointmentsPage() {
                     <td className="px-4 py-3.5 text-xs text-slate-700">
                       <p className="font-semibold">{appt.appointment_date}</p>
                       <p>{appt.time_slot}</p>
+                      {appt.visit_reason && (
+                        <p className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-400" title={appt.visit_reason}>
+                          {appt.visit_reason}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs font-bold text-[#07162c]">
+                      ${appt.consultation_fee}
                     </td>
                     <td className="px-4 py-3.5">
                       <Badge

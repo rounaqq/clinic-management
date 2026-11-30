@@ -2,12 +2,11 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Lora", "Plus Jakarta Sans", Georgia, serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --color-clinic-primary: #07162c;
   --color-clinic-primary-dark: #040d1b;
-  --color-clinic-accent: #1d5bd6;
-  --color-clinic-soft-teal: #eff6ff;
-  --color-clinic-surface: #eef3f9;
+  --color-clinic-accent: #1d4ed8;
+  --color-clinic-surface: #f8fafc;
 }
 
 @layer base {

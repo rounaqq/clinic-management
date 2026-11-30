@@ -23,19 +23,19 @@ type LinkButtonProps = BaseProps & {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'border border-sky-300/25 bg-gradient-to-r from-[#123d82] via-[#1750a3] to-[#1f62c2] text-white shadow-md shadow-blue-950/25 hover:from-[#16499c] hover:to-[#2571db] focus-visible:ring-blue-600',
+    'bg-[#1d4ed8] text-white shadow-xs hover:bg-[#1e40af] focus-visible:ring-blue-600',
   secondary:
-    'bg-clinic-primary text-white shadow-sm hover:bg-clinic-primary-dark focus-visible:ring-clinic-primary',
+    'bg-clinic-primary text-white shadow-xs hover:bg-clinic-primary-dark focus-visible:ring-clinic-primary',
   outline:
-    'border border-slate-300 bg-white text-[#0b1f3b] hover:border-[#1750a3] hover:text-[#1750a3] focus-visible:ring-blue-600',
+    'border border-slate-300 bg-white text-[#07162c] hover:border-blue-600 hover:text-blue-700 focus-visible:ring-blue-600',
   ghost:
-    'text-slate-700 hover:bg-blue-50 hover:text-[#1750a3] focus-visible:ring-blue-400',
+    'text-slate-700 hover:bg-slate-100 hover:text-[#07162c] focus-visible:ring-slate-400',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'px-4 py-2 text-sm rounded-full',
-  md: 'px-5 py-2.5 text-sm rounded-full',
-  lg: 'px-7 py-3.5 text-base rounded-full',
+  sm: 'px-4 py-2 text-sm rounded-lg',
+  md: 'px-5 py-2.5 text-sm rounded-lg',
+  lg: 'px-6 py-3 text-base rounded-lg',
 };
 
 export function Button({

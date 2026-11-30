@@ -5,7 +5,7 @@ import { useSiteData } from '../../context/useSiteData';
 const CURRENT_YEAR = new Date().getFullYear();
 
 export function Footer() {
-  const { config: clinic, footerNote } = useSiteData();
+  const { config: clinic } = useSiteData();
 
   return (
     <footer className="border-t border-white/10 bg-[#061224] text-slate-300">
@@ -28,9 +28,6 @@ export function Footer() {
             </Link>
             <p className="text-sm leading-relaxed text-slate-400">
               {clinic.description}
-            </p>
-            <p className="inline-block rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-sky-200">
-              {footerNote}
             </p>
           </div>
 
@@ -124,7 +121,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center">
           <p>
-            &copy; {CURRENT_YEAR} {clinic.name}. Phase 1 Patient Website Prototype (Demo Data).
+            &copy; {CURRENT_YEAR} {clinic.name}. All rights reserved.
           </p>
           <p>For medical emergencies, please call 911 or visit your nearest emergency room.</p>
         </div>

@@ -81,8 +81,8 @@ const DEFAULT_SITE_CONTENT: PublishedSiteContent = {
   images: {
     heroBackground: '/images/hero-carenest-bg.jpg',
     whyChoose3d: '/images/why-choose-dark-3d.jpg',
-    about3d: '/images/about-care-3d.jpg',
-    clinicInterior: '/images/clinic-interior.jpg',
+    about3d: '/images/hero-clinic-suite.jpg',
+    clinicInterior: '/images/contact-clinic-navy.jpg',
   },
   sectionVisibility: {
     specialities: true,
