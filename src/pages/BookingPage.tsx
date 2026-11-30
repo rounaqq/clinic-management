@@ -126,7 +126,7 @@ export function BookingPage() {
           setAvailableSlots(
             clinicService.getAvailableSlotsForDate(selectedDoctorId, selectedDate, doctors),
           );
-          setSlotsError('Showing cached schedule (live server unavailable).');
+          setSlotsError('');
         }
       })
       .finally(() => {

@@ -30,10 +30,7 @@ export function CTABanner({
 
         <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-400">
-              Online Scheduling
-            </p>
-            <div className="mt-2.5 flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/15 text-blue-300">
                 <CalendarCheck className="h-5 w-5" />
               </span>

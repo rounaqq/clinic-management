@@ -40,9 +40,6 @@ export function ServicesPage() {
     <div className="animate-fade-in-up">
       <section className="bg-gradient-to-b from-[#071426] via-[#0b1f3b] to-[#102b52] py-14 text-white sm:py-18">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <span className="mb-3 inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-semibold text-sky-200 backdrop-blur-md">
-            Services &amp; Specialities (Demo Data)
-          </span>
           <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
             Six outpatient specialities with transparent fees
           </h1>

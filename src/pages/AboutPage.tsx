@@ -19,9 +19,6 @@ export function AboutPage() {
       {/* Header */}
       <section className="relative overflow-hidden bg-gradient-to-b from-[#071426] via-[#0b1f3b] to-[#102b52] py-16 text-white sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <span className="mb-4 inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-semibold text-sky-200 backdrop-blur-md">
-            About {clinic.shortName}
-          </span>
           <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
             Thoughtful, connected healthcare built around patients.
           </h1>
@@ -35,7 +32,7 @@ export function AboutPage() {
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-7">
-            <SectionHeading eyebrow="Our Story" title="Why we built Aurelia Health Clinic" />
+            <SectionHeading title="Why we built CareNest Medical Clinic" />
             {clinic.about.story.map((paragraph, index) => (
               <p key={index} className="text-base leading-relaxed text-slate-600">
                 {paragraph}

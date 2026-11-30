@@ -114,7 +114,6 @@ export function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
               <SectionHeading
-                eyebrow="Specialities & Services"
                 title="Six core outpatient departments under one roof"
                 description="Every department offers transparent consultation fees, unhurried visits, and direct online scheduling."
               />
@@ -264,7 +263,6 @@ export function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
               <SectionHeading
-                eyebrow="Medical Team"
                 title="Meet our board-certified specialists"
                 description="Experienced doctors across six specialities. View full profiles or book an available slot."
               />
