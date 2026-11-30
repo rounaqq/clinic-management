@@ -5,10 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
-  Clock,
-  HeartHandshake,
-  Microscope,
-  ShieldCheck,
   Star,
   Stethoscope,
 } from 'lucide-react';
@@ -21,19 +17,6 @@ import { DoctorAvatar } from '../components/ui/DoctorAvatar';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { ServiceIcon } from '../components/ui/ServiceIcon';
 import { useSiteData } from '../context/useSiteData';
-
-const iconMap = {
-  Clock,
-  HeartHandshake,
-  Microscope,
-  ShieldCheck,
-};
-
-const trustIconMap = {
-  CalendarCheck,
-  HeartHandshake,
-  ShieldCheck,
-};
 
 export function HomePage() {
   const { config: clinic, services, doctors, faqs, images, sectionVisibility } = useSiteData();
@@ -85,22 +68,6 @@ export function HomePage() {
                 {clinic.hero.secondaryCta}
                 <ArrowRight className="h-4 w-4" />
               </Button>
-            </div>
-
-            {/* Restrained 3-Item Trust Strip */}
-            <div className="mt-10 grid grid-cols-1 gap-5 border-t border-white/15 pt-6 sm:grid-cols-3">
-              {clinic.hero.trustIndicators.map((item) => {
-                const TrustIcon = trustIconMap[item.icon];
-                return (
-                  <div key={item.title} className="flex items-start gap-2.5">
-                    <TrustIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
-                    <div>
-                      <p className="text-xs font-semibold text-white">{item.title}</p>
-                      <p className="text-xs text-slate-400">{item.subtitle}</p>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
 
@@ -163,95 +130,6 @@ export function HomePage() {
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Midnight Navy Stats Strip */}
-      {sectionVisibility.statsStrip && (
-        <section className="border-y border-slate-800 bg-[#07162c] py-12 text-white">
-          <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-            {clinic.stats.map((stat) => (
-              <div key={stat.label} className="border-l-2 border-blue-500/60 pl-4">
-                <p className="font-display text-3xl font-extrabold tracking-tight text-white">
-                  {stat.value}
-                </p>
-                <p className="mt-1 text-sm font-semibold text-blue-300">{stat.label}</p>
-                <p className="mt-0.5 text-xs text-slate-400">{stat.detail}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Why Choose CareNest — Seamless Full-Bleed Dark-Left to Light-Right Split */}
-      {sectionVisibility.whyChooseUs && (
-        <section className="relative overflow-hidden bg-[#f4f8ff] py-20">
-          {/* Seamless left-side visual melting into #f4f8ff */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 hidden w-[55%] lg:block" aria-hidden="true">
-            <img
-              src={images.whyChoose3d}
-              alt=""
-              className="h-full w-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent from-45% via-[#dce9fb]/90 via-75% to-[#f4f8ff]" />
-          </div>
-
-          <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
-            <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl lg:hidden">
-                <img
-                  src={images.whyChoose3d}
-                  alt="3D medical clipboard and diagnostic lens representing CareNest care"
-                  className="aspect-[4/3] w-full object-cover"
-                />
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <div className="mb-3 flex items-center gap-3">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1d4ed8]">
-                  Why Choose CareNest
-                </p>
-                <span className="h-px w-20 bg-blue-300" aria-hidden="true" />
-              </div>
-
-              <h2 className="font-display text-3xl font-extrabold tracking-tight text-[#07162c] sm:text-4xl">
-                Healthcare designed around <span className="text-[#1d4ed8]">trust</span> and{' '}
-                <span className="text-[#1d4ed8]">clarity</span>
-              </h2>
-              <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-600">
-                We combine modern outpatient medicine with a calm, transparent patient experience.
-              </p>
-
-              <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                {clinic.whyChooseUs.map((item, idx) => {
-                  const Icon = iconMap[item.icon];
-                  return (
-                    <div
-                      key={item.title}
-                      className={`rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-xs transition-all hover:border-blue-300 hover:shadow-md ${
-                        idx === 0 ? 'border-l-4 border-l-[#1d4ed8]' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1d4ed8]">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <h3 className="font-display text-sm font-bold text-[#07162c]">
-                            {item.title}
-                          </h3>
-                          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                            {item.description}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
         </section>

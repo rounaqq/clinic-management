@@ -50,7 +50,7 @@ export interface ClinicConfig {
     trustIndicators: Array<{
       title: string;
       subtitle: string;
-      icon: 'CalendarCheck' | 'HeartHandshake' | 'ShieldCheck';
+      icon: 'CalendarCheck' | 'HeartHandshake' | 'ShieldCheck' | 'Clock' | 'Microscope';
     }>;
   };
   bookingChecklist: {
@@ -133,6 +133,7 @@ export interface Doctor {
   fullBio: string;
   serviceIds: string[];
   availability: WeeklyAvailability[];
+  avatarUrl?: string;
   avatarTheme: {
     bg: string;
     initials: string;

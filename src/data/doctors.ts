@@ -26,6 +26,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. Marcus Chen leads General Medicine at CareNest. Known for his calm, thorough communication style, he partners with patients to build practical, evidence-based health plans.',
     serviceIds: ['srv-general-medicine'],
+    avatarUrl: '/images/doctors/dr-marcus-chen.jpg',
     availability: [
       {
         day: 'Mon',
@@ -110,6 +111,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. Sophia Alvarez combines precision dermoscopy with compassionate clinical care for patients of all skin types, focusing on early detection and sustainable skin health.',
     serviceIds: ['srv-dermatology'],
+    avatarUrl: '/images/doctors/dr-sophia-alvarez.jpg',
     availability: [
       {
         day: 'Mon',
@@ -185,6 +187,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. Elena Rostova directs CareNest’s preventive cardiology service, helping patients detect cardiovascular risk early and manage heart health with clarity.',
     serviceIds: ['srv-cardiology'],
+    avatarUrl: '/images/doctors/dr-elena-rostova.jpg',
     availability: [
       {
         day: 'Mon',
@@ -260,6 +263,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. David Okafor evaluates knee, shoulder, hip, and spine conditions, emphasizing accurate diagnosis and conservative, mobility-first recovery.',
     serviceIds: ['srv-orthopaedics'],
+    avatarUrl: '/images/doctors/dr-david-okafor.jpg',
     availability: [
       {
         day: 'Mon',
@@ -327,6 +331,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. Liam Patel works closely with our Orthopaedic department to deliver structured, one-on-one rehabilitation programs tailored to daily life and sport.',
     serviceIds: ['srv-physiotherapy'],
+    avatarUrl: '/images/doctors/dr-liam-patel.jpg',
     availability: [
       {
         day: 'Mon',
@@ -402,6 +407,7 @@ export const doctorsData: Doctor[] = [
     fullBio:
       'Dr. Claire Bennett focuses on comfortable, conservative dentistry—from routine exams and ultrasonic cleanings to natural-looking restorations.',
     serviceIds: ['srv-dentistry'],
+    avatarUrl: '/images/doctors/dr-claire-bennett.jpg',
     availability: [
       {
         day: 'Tue',

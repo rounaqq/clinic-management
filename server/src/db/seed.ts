@@ -172,8 +172,8 @@ export async function seedDatabase(): Promise<void> {
     if (!exists) {
       await db.execute(
         `INSERT INTO doctors
-          (id, slug, name, title, speciality_id, specialty, qualifications, experience_years, rating, review_count, consultation_fee, languages_json, education_json, certifications_json, short_bio, full_bio, avatar_bg, avatar_initials, avatar_gender, featured, accepting_new_patients, active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+          (id, slug, name, title, speciality_id, specialty, qualifications, experience_years, rating, review_count, consultation_fee, languages_json, education_json, certifications_json, short_bio, full_bio, avatar_url, avatar_bg, avatar_initials, avatar_gender, featured, accepting_new_patients, active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
         [
           doc.id,
           doc.slug,
@@ -191,6 +191,7 @@ export async function seedDatabase(): Promise<void> {
           JSON.stringify(doc.certifications),
           doc.shortBio,
           doc.fullBio,
+          doc.avatarUrl ?? null,
           doc.avatarTheme.bg,
           doc.avatarTheme.initials,
           doc.avatarTheme.gender,

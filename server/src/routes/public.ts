@@ -22,6 +22,7 @@ interface DoctorRow {
   certifications_json: string;
   short_bio: string;
   full_bio: string;
+  avatar_url: string | null;
   avatar_bg: string;
   avatar_initials: string;
   avatar_gender: 'female' | 'male';
@@ -104,6 +105,7 @@ export async function mapDoctorsWithRelations(onlyActive = true) {
       fullBio: row.full_bio,
       serviceIds: docServices,
       availability,
+      avatarUrl: row.avatar_url ?? undefined,
       avatarTheme: {
         bg: row.avatar_bg,
         initials: row.avatar_initials,

@@ -35,9 +35,16 @@ export function DoctorAvatar({ doctor, size = 'md' }: DoctorAvatarProps) {
   return (
     <div
       className={`relative inline-flex shrink-0 items-center justify-center border border-slate-200 bg-[#0b1f3b] font-display font-bold text-white shadow-xs ${sizeMap[size]}`}
-      aria-label={`${doctor.name} specialty badge`}
     >
-      <span className="tracking-tight">{doctor.avatarTheme.initials}</span>
+      {doctor.avatarUrl ? (
+        <img
+          src={doctor.avatarUrl}
+          alt={doctor.name}
+          className="h-full w-full rounded-[inherit] object-cover object-top"
+        />
+      ) : (
+        <span className="tracking-tight">{doctor.avatarTheme.initials}</span>
+      )}
       <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-md border border-white bg-[#1d4ed8] text-white shadow-xs">
         <SpecialtyBadgeIcon specialty={doctor.specialty} />
       </span>

@@ -23,24 +23,24 @@ export const clinicConfig: ClinicConfig = {
   ],
   stats: [
     {
-      label: 'Patient Satisfaction',
-      value: '98.6%',
-      detail: 'Demo metric across 4,200+ visits',
+      label: 'Clinic Hours',
+      value: 'Mon–Sat',
+      detail: 'Morning & evening outpatient slots',
     },
     {
-      label: 'Core Specialities',
-      value: '6',
-      detail: 'Integrated outpatient departments',
+      label: 'Online Confirmation',
+      value: 'Instant',
+      detail: 'Book directly with zero hold times',
     },
     {
-      label: 'Same-Week Visits',
-      value: '94%',
-      detail: 'Direct online slot selection',
+      label: 'Dedicated Care',
+      value: '1-on-1',
+      detail: 'Focused physician consultations',
     },
     {
-      label: 'Consultation Time',
-      value: '30–45m',
-      detail: 'Unhurried specialist appointments',
+      label: 'Coordinated Care',
+      value: 'All-in-One',
+      detail: 'Seamless referrals across departments',
     },
   ],
   accreditations: [
@@ -61,18 +61,18 @@ export const clinicConfig: ClinicConfig = {
     secondaryCta: 'Meet Our Doctors',
     trustIndicators: [
       {
-        title: 'Online Booking',
-        subtitle: 'In Minutes',
-        icon: 'CalendarCheck',
+        title: 'Same-Week Visits',
+        subtitle: 'Mon–Sat Outpatient Hours',
+        icon: 'Clock',
       },
       {
-        title: 'Experienced Doctors',
-        subtitle: 'Across 6 Specialities',
-        icon: 'HeartHandshake',
+        title: 'On-Site Diagnostics',
+        subtitle: 'ECG & Rapid Lab Screening',
+        icon: 'Microscope',
       },
       {
-        title: 'Trusted & Secure',
-        subtitle: 'Demo Experience',
+        title: 'Upfront Pricing',
+        subtitle: 'Clear Consultation Fees',
         icon: 'ShieldCheck',
       },
     ],

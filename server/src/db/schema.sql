@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS doctors (
   certifications_json TEXT NOT NULL DEFAULT '[]',
   short_bio TEXT NOT NULL,
   full_bio TEXT NOT NULL,
+  avatar_url TEXT,
   avatar_bg TEXT NOT NULL DEFAULT 'from-[#0f2942] to-[#134e4a]',
   avatar_initials TEXT NOT NULL,
   avatar_gender TEXT NOT NULL DEFAULT 'female',

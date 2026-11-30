@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS doctors (
   certifications_json TEXT NOT NULL DEFAULT '[]',
   short_bio TEXT NOT NULL,
   full_bio TEXT NOT NULL,
+  avatar_url TEXT,
   avatar_bg TEXT NOT NULL DEFAULT 'from-[#0f2942] to-[#134e4a]',
   avatar_initials TEXT NOT NULL,
   avatar_gender TEXT NOT NULL DEFAULT 'female',
@@ -171,6 +172,10 @@ function createSqliteAdapter(): DbAdapter {
       if (!cols.some((c) => c.name === 'duration_minutes')) {
         sqlite.exec('ALTER TABLE appointments ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 30;');
       }
+      const docCols = sqlite.prepare('PRAGMA table_info(doctors)').all() as Array<{ name: string }>;
+      if (!docCols.some((c) => c.name === 'avatar_url')) {
+        sqlite.exec('ALTER TABLE doctors ADD COLUMN avatar_url TEXT;');
+      }
     },
     async queryAll<T>(sql: string, params: DbParam[] = []) {
       const { sql: q, values } = toSqliteParams(sql, params);
@@ -234,6 +239,7 @@ CREATE TABLE IF NOT EXISTS doctors (
   certifications_json TEXT NOT NULL DEFAULT '[]',
   short_bio TEXT NOT NULL,
   full_bio TEXT NOT NULL,
+  avatar_url TEXT,
   avatar_bg TEXT NOT NULL DEFAULT 'from-[#0f2942] to-[#134e4a]',
   avatar_initials TEXT NOT NULL,
   avatar_gender TEXT NOT NULL DEFAULT 'female',
