@@ -70,6 +70,11 @@ export function Footer() {
                   Contact Us
                 </Link>
               </li>
+              <li>
+                <Link to="/admin/login" className="text-sky-300/90 hover:text-sky-200 transition-colors">
+                  Admin Portal
+                </Link>
+              </li>
             </ul>
           </div>
 

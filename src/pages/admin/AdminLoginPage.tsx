@@ -6,8 +6,8 @@ import { adminApi } from '../../services/adminApi';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@carenest.demo');
-  const [password, setPassword] = useState('CareNestAdmin!2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -83,13 +83,7 @@ export function AdminLoginPage() {
           </Button>
         </form>
 
-        <div className="mt-6 rounded-xl border border-sky-400/20 bg-white/5 p-3 text-xs text-slate-300">
-          <p className="font-semibold text-sky-200">Demo Admin Credentials</p>
-          <p className="mt-1">Email: admin@carenest.demo</p>
-          <p>Password: CareNestAdmin!2026</p>
-        </div>
-
-        <div className="mt-5 text-center">
+        <div className="mt-6 text-center">
           <Link to="/" className="text-xs font-medium text-sky-300 hover:underline">
             &larr; Return to Public Clinic Website
           </Link>

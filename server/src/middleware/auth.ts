@@ -13,7 +13,13 @@ export interface AuthenticatedRequest extends Request {
 }
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET?.trim() || 'carenest-dev-secret-change-in-production';
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) return secret;
+  const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  if (isProduction) {
+    throw new Error('JWT_SECRET environment variable must be configured in production.');
+  }
+  return 'carenest-dev-secret-change-in-production';
 }
 
 export function signAdminToken(payload: AdminJwtPayload): string {

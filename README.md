@@ -202,16 +202,20 @@ npm run preview       # Preview production frontend build locally
 
 ## Deployment Instructions (Vercel)
 
-The frontend (`dist/`) builds out of the box on Vercel, while full-stack deployment requires configuring backend hosting and a managed PostgreSQL database.
+The repository includes `vercel.json` (SPA fallback + `/api/*` routing) and `api/index.ts` (Vercel Serverless Function wrapping the Express backend).
 
-### 1. Frontend on Vercel
+### 1. Build Settings on Vercel
 - **Framework Preset:** Vite
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
 
-### 2. Pending Configuration for Full-Stack Production
-- **Persistent Database:** Vercel's serverless filesystem is ephemeral, so local SQLite (`server/data/carenest.db`) will not persist across deployments. Provision a managed PostgreSQL database (e.g., Neon, Supabase, or Vercel Postgres) and set `DATABASE_URL`.
-- **Backend Hosting / API Routing:** Currently, `vite.config.ts` proxies `/api` to `http://localhost:4000` for local development only, and no `vercel.json` or `api/` serverless adapter is present in the repository yet. Before deploying to Vercel, either:
-  1. Deploy `server/` to a Node host (e.g., Render, Railway, or Fly.io) and add a `vercel.json` rewrite forwarding `/api/(.*)` to your deployed API URL, **or**
-  2. Wrap `createApp()` from `server/src/index.ts` in a Vercel Serverless Function (`api/index.ts`).
-- **Environment Variables:** Set `DATABASE_URL`, `JWT_SECRET`, and `CORS_ORIGIN` in your production environment, and update the seeded admin password after first boot.
+### 2. Required Vercel Environment Variables
+Configure these in **Vercel Project Settings → Environment Variables** before deploying:
+
+| Variable | Required | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | **Yes** | Managed PostgreSQL connection string (Neon, Supabase, Vercel Postgres). Local SQLite is disabled in production. |
+| `JWT_SECRET` | **Yes** | Strong random secret used to sign admin JWT tokens. |
+| `ADMIN_EMAIL` | Optional (later) | Custom initial admin email. If omitted, the demo admin (`admin@carenest.demo`) is seeded. |
+| `ADMIN_PASSWORD` | Optional (later) | Custom initial admin password. If omitted, the demo admin password from `server/src/db/seed.ts` is seeded—change it in `/admin/settings` or set env vars before going live. |
+| `CORS_ORIGIN` | Recommended | Your deployed Vercel URL (e.g., `https://your-app.vercel.app`). |

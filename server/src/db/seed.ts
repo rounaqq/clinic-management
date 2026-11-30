@@ -97,16 +97,19 @@ const DEFAULT_SITE_CONTENT: PublishedSiteContent = {
 };
 
 export async function seedDatabase(): Promise<void> {
-  // 1. Admin user
+  // 1. Admin user (uses ADMIN_EMAIL / ADMIN_PASSWORD if set, otherwise seeds demo admin)
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || 'admin@carenest.demo';
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || 'CareNestAdmin!2026';
+
   const existingAdmin = await db.queryOne<{ id: string }>(
     'SELECT id FROM admin_users WHERE email = $1',
-    ['admin@carenest.demo'],
+    [adminEmail],
   );
   if (!existingAdmin) {
-    const hash = await bcrypt.hash('CareNestAdmin!2026', 10);
+    const hash = await bcrypt.hash(adminPassword, 10);
     await db.execute(
       'INSERT INTO admin_users (id, name, email, password_hash, role) VALUES ($1, $2, $3, $4, $5)',
-      ['adm-1', 'CareNest Administrator', 'admin@carenest.demo', hash, 'admin'],
+      ['adm-1', 'CareNest Administrator', adminEmail, hash, 'admin'],
     );
   }
 
