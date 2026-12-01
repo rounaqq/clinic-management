@@ -1,4 +1,5 @@
 import { Activity, Bone, HeartPulse, Smile, Sparkles, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
 import type { Doctor, ServiceCategory } from '../../types/clinic';
 
 interface DoctorAvatarProps {
@@ -32,16 +33,21 @@ function SpecialtyBadgeIcon({ specialty }: { specialty: ServiceCategory }) {
 }
 
 export function DoctorAvatar({ doctor, size = 'md' }: DoctorAvatarProps) {
+  const [imgError, setImgError] = useState(false);
+
   return (
     <div
       className={`relative inline-flex shrink-0 items-center justify-center border border-slate-200 bg-[#0b1f3b] font-display font-bold text-white shadow-xs ${sizeMap[size]}`}
     >
-      {doctor.avatarUrl ? (
-        <img
-          src={doctor.avatarUrl}
-          alt={doctor.name}
-          className="h-full w-full rounded-[inherit] object-cover object-top"
-        />
+      {doctor.avatarUrl && !imgError ? (
+        <span className="h-full w-full overflow-hidden rounded-[inherit]">
+          <img
+            src={doctor.avatarUrl}
+            alt={doctor.name}
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover object-top"
+          />
+        </span>
       ) : (
         <span className="tracking-tight">{doctor.avatarTheme.initials}</span>
       )}

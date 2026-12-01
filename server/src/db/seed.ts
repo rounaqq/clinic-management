@@ -165,10 +165,16 @@ export async function seedDatabase(): Promise<void> {
   for (const doc of doctorsData) {
     const specSlug = doc.specialty.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const specId = `spec-${specSlug}`;
-    const exists = await db.queryOne<{ id: string }>(
-      'SELECT id FROM doctors WHERE id = $1',
+    const exists = await db.queryOne<{ id: string; avatar_url: string | null }>(
+      'SELECT id, avatar_url FROM doctors WHERE id = $1',
       [doc.id],
     );
+    if (exists && !exists.avatar_url && doc.avatarUrl) {
+      await db.execute('UPDATE doctors SET avatar_url = $1 WHERE id = $2', [
+        doc.avatarUrl,
+        doc.id,
+      ]);
+    }
     if (!exists) {
       await db.execute(
         `INSERT INTO doctors
