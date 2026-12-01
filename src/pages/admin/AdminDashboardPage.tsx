@@ -71,8 +71,8 @@ export function AdminDashboardPage() {
 
   const totalStatus = Math.max(
     data.charts.statusCounts.Confirmed +
-      data.charts.statusCounts.Completed +
-      data.charts.statusCounts.Cancelled,
+    data.charts.statusCounts.Completed +
+    data.charts.statusCounts.Cancelled,
     1,
   );
   const maxSpecCount = Math.max(...data.charts.bySpeciality.map((s) => s.count), 1);
