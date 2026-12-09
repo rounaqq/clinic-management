@@ -90,6 +90,18 @@ CREATE TABLE IF NOT EXISTS patients (
   phone TEXT NOT NULL,
   date_of_birth TEXT NOT NULL,
   is_new_patient INTEGER NOT NULL DEFAULT 1,
+  email_normalized TEXT NOT NULL DEFAULT '',
+  phone_normalized TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS patient_verifications (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -105,6 +117,10 @@ CREATE TABLE IF NOT EXISTS appointments (
   status TEXT NOT NULL DEFAULT 'Confirmed' CHECK (status IN ('Confirmed', 'Completed', 'Cancelled')),
   duration_minutes INTEGER NOT NULL DEFAULT 30,
   consultation_fee REAL NOT NULL DEFAULT 0,
+  booking_source TEXT NOT NULL DEFAULT 'Online' CHECK (booking_source IN ('Online', 'Walk-in')),
+  queue_status TEXT NOT NULL DEFAULT 'Not-arrived' CHECK (queue_status IN ('Not-arrived', 'Waiting', 'In-consultation', 'Done')),
+  created_by_staff TEXT,
+  checked_in_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -118,6 +134,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'admin',
+  active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -139,6 +156,111 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   status TEXT NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Reviewed', 'Resolved')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS slot_reservations (
+  id TEXT PRIMARY KEY,
+  doctor_id TEXT NOT NULL,
+  appointment_date TEXT NOT NULL,
+  time_slot TEXT NOT NULL,
+  patient_id TEXT,
+  order_id TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Consumed', 'Expired', 'Released')),
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_slot_reservations_active
+  ON slot_reservations (doctor_id, appointment_date, time_slot)
+  WHERE status = 'Active';
+
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  razorpay_order_id TEXT NOT NULL UNIQUE,
+  razorpay_payment_id TEXT,
+  amount REAL NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Failed', 'Refunded')),
+  method TEXT,
+  error_reason TEXT,
+  transaction_date TEXT,
+  booking_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_razorpay_payment_id
+  ON payments (razorpay_payment_id)
+  WHERE razorpay_payment_id IS NOT NULL AND razorpay_payment_id <> '';
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT 'online_booking',
+  appointment_id TEXT,
+  patient_name TEXT NOT NULL DEFAULT '',
+  doctor_name TEXT NOT NULL DEFAULT '',
+  appointment_date TEXT NOT NULL DEFAULT '',
+  time_slot TEXT NOT NULL DEFAULT '',
+  reference_id TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  is_read INTEGER NOT NULL DEFAULT 0,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (is_read, created_at);
+
+CREATE TABLE IF NOT EXISTS offline_payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  amount REAL NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  method TEXT NOT NULL DEFAULT 'Cash',
+  status TEXT NOT NULL DEFAULT 'Paid' CHECK (status IN ('Paid', 'Pending', 'Failed', 'Refunded')),
+  reference_note TEXT,
+  recorded_by TEXT,
+  recorded_by_name TEXT NOT NULL DEFAULT '',
+  received_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_offline_payments_appointment ON offline_payments (appointment_id);
+
+CREATE TABLE IF NOT EXISTS staff_activity (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT,
+  staff_name TEXT NOT NULL DEFAULT '',
+  staff_role TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT '',
+  entity_id TEXT,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_activity_staff ON staff_activity (staff_id, created_at);
+
+-- Registered contact changes require OTP verification of the new contact and
+-- an administrator's approval before the patient record is updated.
+CREATE TABLE IF NOT EXISTS contact_change_requests (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  new_email TEXT NOT NULL DEFAULT '',
+  new_phone TEXT NOT NULL DEFAULT '',
+  otp_hash TEXT NOT NULL,
+  otp_attempts INTEGER NOT NULL DEFAULT 0,
+  otp_verified INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  requested_by TEXT,
+  requested_by_name TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT,
+  reviewed_by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  reviewed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_changes_status ON contact_change_requests (status, created_at);
 `;
 
 function toSqliteParams(sql: string, params: DbParam[] = []): { sql: string; values: Array<string | number | null> } {
@@ -176,6 +298,39 @@ function createSqliteAdapter(): DbAdapter {
       if (!docCols.some((c) => c.name === 'avatar_url')) {
         sqlite.exec('ALTER TABLE doctors ADD COLUMN avatar_url TEXT;');
       }
+      const patientCols = sqlite.prepare('PRAGMA table_info(patients)').all() as Array<{ name: string }>;
+      if (!patientCols.some((c) => c.name === 'email_normalized')) {
+        sqlite.exec("ALTER TABLE patients ADD COLUMN email_normalized TEXT NOT NULL DEFAULT '';");
+      }
+      if (!patientCols.some((c) => c.name === 'phone_normalized')) {
+        sqlite.exec("ALTER TABLE patients ADD COLUMN phone_normalized TEXT NOT NULL DEFAULT '';");
+      }
+      // Receptionist portal columns (added after the original schema shipped)
+      const apptCols = sqlite.prepare('PRAGMA table_info(appointments)').all() as Array<{ name: string }>;
+      if (!apptCols.some((c) => c.name === 'booking_source')) {
+        sqlite.exec("ALTER TABLE appointments ADD COLUMN booking_source TEXT NOT NULL DEFAULT 'Online';");
+      }
+      if (!apptCols.some((c) => c.name === 'queue_status')) {
+        sqlite.exec("ALTER TABLE appointments ADD COLUMN queue_status TEXT NOT NULL DEFAULT 'Not-arrived';");
+      }
+      if (!apptCols.some((c) => c.name === 'created_by_staff')) {
+        sqlite.exec('ALTER TABLE appointments ADD COLUMN created_by_staff TEXT;');
+      }
+      if (!apptCols.some((c) => c.name === 'checked_in_at')) {
+        sqlite.exec('ALTER TABLE appointments ADD COLUMN checked_in_at TEXT;');
+      }
+      const adminCols = sqlite.prepare('PRAGMA table_info(admin_users)').all() as Array<{ name: string }>;
+      if (!adminCols.some((c) => c.name === 'active')) {
+        sqlite.exec('ALTER TABLE admin_users ADD COLUMN active INTEGER NOT NULL DEFAULT 1;');
+      }
+      // Partial unique indexes guarantee no duplicate patient identities once
+      // normalised values are backfilled (blank values are excluded).
+      sqlite.exec(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_email_norm ON patients (email_normalized) WHERE email_normalized <> '';",
+      );
+      sqlite.exec(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone_norm ON patients (phone_normalized) WHERE phone_normalized <> '';",
+      );
     },
     async queryAll<T>(sql: string, params: DbParam[] = []) {
       const { sql: q, values } = toSqliteParams(sql, params);
@@ -271,6 +426,18 @@ CREATE TABLE IF NOT EXISTS patients (
   phone TEXT NOT NULL,
   date_of_birth TEXT NOT NULL,
   is_new_patient BOOLEAN NOT NULL DEFAULT TRUE,
+  email_normalized TEXT NOT NULL DEFAULT '',
+  phone_normalized TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS patient_verifications (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed BOOLEAN NOT NULL DEFAULT FALSE,
+  expires_at TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -286,6 +453,10 @@ CREATE TABLE IF NOT EXISTS appointments (
   status TEXT NOT NULL DEFAULT 'Confirmed' CHECK (status IN ('Confirmed', 'Completed', 'Cancelled')),
   duration_minutes INTEGER NOT NULL DEFAULT 30,
   consultation_fee NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  booking_source TEXT NOT NULL DEFAULT 'Online' CHECK (booking_source IN ('Online', 'Walk-in')),
+  queue_status TEXT NOT NULL DEFAULT 'Not-arrived' CHECK (queue_status IN ('Not-arrived', 'Waiting', 'In-consultation', 'Done')),
+  created_by_staff TEXT,
+  checked_in_at TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -299,6 +470,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'admin',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -321,8 +493,125 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS slot_reservations (
+  id TEXT PRIMARY KEY,
+  doctor_id TEXT NOT NULL,
+  appointment_date TEXT NOT NULL,
+  time_slot TEXT NOT NULL,
+  patient_id TEXT,
+  order_id TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Consumed', 'Expired', 'Released')),
+  expires_at TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_slot_reservations_active
+  ON slot_reservations (doctor_id, appointment_date, time_slot)
+  WHERE status = 'Active';
+
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  razorpay_order_id TEXT NOT NULL UNIQUE,
+  razorpay_payment_id TEXT,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Failed', 'Refunded')),
+  method TEXT,
+  error_reason TEXT,
+  transaction_date TEXT,
+  booking_json TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_razorpay_payment_id
+  ON payments (razorpay_payment_id)
+  WHERE razorpay_payment_id IS NOT NULL AND razorpay_payment_id <> '';
+
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS duration_minutes INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE doctors ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS email_normalized TEXT NOT NULL DEFAULT '';
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone_normalized TEXT NOT NULL DEFAULT '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_email_norm ON patients (email_normalized) WHERE email_normalized <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone_norm ON patients (phone_normalized) WHERE phone_normalized <> '';
+
+-- Receptionist portal tables
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT 'online_booking',
+  appointment_id TEXT,
+  patient_name TEXT NOT NULL DEFAULT '',
+  doctor_name TEXT NOT NULL DEFAULT '',
+  appointment_date TEXT NOT NULL DEFAULT '',
+  time_slot TEXT NOT NULL DEFAULT '',
+  reference_id TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (is_read, created_at);
+
+CREATE TABLE IF NOT EXISTS offline_payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  method TEXT NOT NULL DEFAULT 'Cash',
+  status TEXT NOT NULL DEFAULT 'Paid' CHECK (status IN ('Paid', 'Pending', 'Failed', 'Refunded')),
+  reference_note TEXT,
+  recorded_by TEXT,
+  recorded_by_name TEXT NOT NULL DEFAULT '',
+  received_at TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_offline_payments_appointment ON offline_payments (appointment_id);
+
+CREATE TABLE IF NOT EXISTS staff_activity (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT,
+  staff_name TEXT NOT NULL DEFAULT '',
+  staff_role TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT '',
+  entity_id TEXT,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_activity_staff ON staff_activity (staff_id, created_at);
+
+-- Registered contact changes require OTP verification of the new contact and
+-- an administrator's approval before the patient record is updated.
+CREATE TABLE IF NOT EXISTS contact_change_requests (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  new_email TEXT NOT NULL DEFAULT '',
+  new_phone TEXT NOT NULL DEFAULT '',
+  otp_hash TEXT NOT NULL,
+  otp_attempts INTEGER NOT NULL DEFAULT 0,
+  otp_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  requested_by TEXT,
+  requested_by_name TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT,
+  reviewed_by_name TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_changes_status ON contact_change_requests (status, created_at);
+
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS booking_source TEXT NOT NULL DEFAULT 'Online';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status TEXT NOT NULL DEFAULT 'Not-arrived';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS created_by_staff TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS checked_in_at TEXT;
 `;
 
 function createPostgresAdapter(connectionString: string): DbAdapter {

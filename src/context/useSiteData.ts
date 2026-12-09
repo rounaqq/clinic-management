@@ -3,15 +3,34 @@ import { clinicConfig as fallbackConfig } from '../data/clinicConfig';
 import { doctorsData as fallbackDoctors } from '../data/doctors';
 import { faqsData as fallbackFaqs } from '../data/faqs';
 import { servicesData as fallbackServices } from '../data/services';
-import type { PublishedSiteContent, SectionVisibilityConfig } from '../services/adminApi';
+import {
+  DEFAULT_FOOTER,
+  DEFAULT_NAVIGATION,
+  DEFAULT_PAGES,
+  DEFAULT_SECTION_VISIBILITY,
+  DEFAULT_SEO,
+  DEFAULT_SITE_IMAGES,
+  type FooterContent,
+  type NavigationContent,
+  type PagesContent,
+  type SeoContent,
+  type SiteImagesContent,
+  type SiteTestimonial,
+  type SectionVisibilityConfig,
+} from '../data/siteContent';
 import type { ClinicConfig, Doctor, FAQItem, Service } from '../types/clinic';
 
 export interface SiteDataContextValue {
   config: ClinicConfig;
   faqs: FAQItem[];
-  images: PublishedSiteContent['images'];
+  testimonials: SiteTestimonial[];
+  images: SiteImagesContent;
   sectionVisibility: SectionVisibilityConfig;
   footerNote: string;
+  navigation: NavigationContent;
+  footer: FooterContent;
+  pages: PagesContent;
+  seo: SeoContent;
   doctors: Doctor[];
   services: Service[];
   loading: boolean;
@@ -19,29 +38,19 @@ export interface SiteDataContextValue {
   refresh: () => void;
 }
 
-export const DEFAULT_SECTION_VISIBILITY: SectionVisibilityConfig = {
-  specialities: true,
-  statsStrip: true,
-  whyChooseUs: true,
-  featuredDoctors: true,
-  howItWorks: true,
-  faqs: true,
-  ctaBanner: true,
-};
-
-export const DEFAULT_IMAGES: PublishedSiteContent['images'] = {
-  heroBackground: '/images/hero-carenest-bg.jpg',
-  whyChoose3d: '/images/why-choose-dark-3d.jpg',
-  about3d: '/images/hero-clinic-suite.jpg',
-  clinicInterior: '/images/contact-clinic-navy.jpg',
-};
+export { DEFAULT_SECTION_VISIBILITY, DEFAULT_SITE_IMAGES as DEFAULT_IMAGES };
 
 export const SiteDataContext = createContext<SiteDataContextValue>({
   config: fallbackConfig,
   faqs: fallbackFaqs,
-  images: DEFAULT_IMAGES,
+  testimonials: [],
+  images: DEFAULT_SITE_IMAGES,
   sectionVisibility: DEFAULT_SECTION_VISIBILITY,
   footerNote: 'Phase 2 Integrated Clinic Website & Management Portal (Demo Data).',
+  navigation: DEFAULT_NAVIGATION,
+  footer: DEFAULT_FOOTER,
+  pages: DEFAULT_PAGES,
+  seo: DEFAULT_SEO,
   doctors: fallbackDoctors,
   services: fallbackServices,
   loading: false,
@@ -52,4 +61,3 @@ export const SiteDataContext = createContext<SiteDataContextValue>({
 export function useSiteData() {
   return useContext(SiteDataContext);
 }
-

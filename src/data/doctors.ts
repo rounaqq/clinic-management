@@ -4,18 +4,18 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-marcus-chen',
     slug: 'dr-marcus-chen',
-    name: 'Dr. Marcus Chen',
+    name: 'Dr. Aamir Rather',
     title: 'Senior General Physician (Demo Profile)',
     specialty: 'General Medicine',
     qualifications: 'MBBS, MD (Internal Medicine)',
     experienceYears: 11,
     rating: 4.9,
     reviewCount: 214,
-    consultationFee: 120,
-    languages: ['English', 'Mandarin'],
+    consultationFee: 600,
+    languages: ['English', 'Urdu', 'Kashmiri'],
     education: [
-      'MD in Internal Medicine, Stanford Medical Center (Demo)',
-      'MBBS, National University Health System (Demo)',
+      'MD in Internal Medicine, Sher-i-Kashmir Institute of Medical Sciences (Demo)',
+      'MBBS, Government Medical College, Srinagar (Demo)',
     ],
     certifications: [
       'Board Certified in General & Internal Medicine',
@@ -24,7 +24,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Focused on preventive primary care, metabolic wellness, and long-term chronic condition management.',
     fullBio:
-      'Dr. Marcus Chen leads General Medicine at CareNest. Known for his calm, thorough communication style, he partners with patients to build practical, evidence-based health plans.',
+      'Dr. Aamir Rather leads General Medicine at CareNest. Known for his calm, thorough communication style, he partners with patients to build practical, evidence-based health plans.',
     serviceIds: ['srv-general-medicine'],
     avatarUrl: '/images/doctors/dr-marcus-chen.jpg',
     availability: [
@@ -80,7 +80,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#0f2942] to-[#134e4a]',
-      initials: 'MC',
+      initials: 'AR',
       gender: 'male',
     },
     featured: true,
@@ -89,18 +89,18 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-sophia-alvarez',
     slug: 'dr-sophia-alvarez',
-    name: 'Dr. Sophia Alvarez',
+    name: 'Dr. Insha Wani',
     title: 'Consultant Dermatologist (Demo Profile)',
     specialty: 'Dermatology',
     qualifications: 'MD, FAAD (Dermatology)',
     experienceYears: 9,
     rating: 4.9,
     reviewCount: 168,
-    consultationFee: 150,
-    languages: ['English', 'Spanish'],
+    consultationFee: 800,
+    languages: ['English', 'Urdu', 'Hindi'],
     education: [
-      'MD, Columbia University College of Physicians (Demo)',
-      'Dermatology Residency, NYU Medical Center (Demo)',
+      'MD in Dermatology, Government Medical College, Srinagar (Demo)',
+      'Dermatology Residency, Sher-i-Kashmir Institute of Medical Sciences (Demo)',
     ],
     certifications: [
       'Board Certified in Clinical Dermatology',
@@ -109,7 +109,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Specializing in skin cancer screening, acne, eczema, and gentle barrier-first dermatology.',
     fullBio:
-      'Dr. Sophia Alvarez combines precision dermoscopy with compassionate clinical care for patients of all skin types, focusing on early detection and sustainable skin health.',
+      'Dr. Insha Wani combines precision dermoscopy with compassionate clinical care for patients of all skin types, focusing on early detection and sustainable skin health.',
     serviceIds: ['srv-dermatology'],
     avatarUrl: '/images/doctors/dr-sophia-alvarez.jpg',
     availability: [
@@ -156,7 +156,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#0d9488] to-[#0f2942]',
-      initials: 'SA',
+      initials: 'IW',
       gender: 'female',
     },
     featured: true,
@@ -165,18 +165,18 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-elena-rostova',
     slug: 'dr-elena-rostova',
-    name: 'Dr. Elena Rostova',
+    name: 'Dr. Rafiya Jan',
     title: 'Lead Cardiologist (Demo Profile)',
     specialty: 'Cardiology',
     qualifications: 'MD, DM (Cardiology), FACC',
     experienceYears: 14,
     rating: 5.0,
     reviewCount: 192,
-    consultationFee: 200,
-    languages: ['English', 'Spanish'],
+    consultationFee: 1200,
+    languages: ['English', 'Urdu', 'Kashmiri'],
     education: [
-      'MD, Johns Hopkins School of Medicine (Demo)',
-      'Cardiology Fellowship, Cleveland Heart Institute (Demo)',
+      'MD, Government Medical College, Srinagar (Demo)',
+      'Cardiology Fellowship, Sher-i-Kashmir Institute of Medical Sciences (Demo)',
     ],
     certifications: [
       'Board Certified in Cardiovascular Disease',
@@ -185,7 +185,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Preventive cardiologist specializing in hypertension, lipid management, and non-invasive diagnostics.',
     fullBio:
-      'Dr. Elena Rostova directs CareNest’s preventive cardiology service, helping patients detect cardiovascular risk early and manage heart health with clarity.',
+      'Dr. Rafiya Jan directs CareNest’s preventive cardiology service, helping patients detect cardiovascular risk early and manage heart health with clarity.',
     serviceIds: ['srv-cardiology'],
     avatarUrl: '/images/doctors/dr-elena-rostova.jpg',
     availability: [
@@ -232,7 +232,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#115e59] to-[#0f2942]',
-      initials: 'ER',
+      initials: 'RJ',
       gender: 'female',
     },
     featured: true,
@@ -241,17 +241,17 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-david-okafor',
     slug: 'dr-david-okafor',
-    name: 'Dr. David Okafor',
+    name: 'Dr. Bilal Bhat',
     title: 'Consultant Orthopaedic Specialist (Demo Profile)',
     specialty: 'Orthopaedics',
     qualifications: 'MBBS, MS (Orthopaedics)',
     experienceYears: 12,
     rating: 4.9,
     reviewCount: 154,
-    consultationFee: 180,
-    languages: ['English', 'French'],
+    consultationFee: 1000,
+    languages: ['English', 'Urdu', 'Kashmiri'],
     education: [
-      'MS in Orthopaedics, University of Pennsylvania (Demo)',
+      'MS in Orthopaedics, Government Medical College, Srinagar (Demo)',
       'Sports & Joint Preservation Fellowship (Demo)',
     ],
     certifications: [
@@ -261,7 +261,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Joint preservation and sports injury specialist focused on restoring pain-free movement.',
     fullBio:
-      'Dr. David Okafor evaluates knee, shoulder, hip, and spine conditions, emphasizing accurate diagnosis and conservative, mobility-first recovery.',
+      'Dr. Bilal Bhat evaluates knee, shoulder, hip, and spine conditions, emphasizing accurate diagnosis and conservative, mobility-first recovery.',
     serviceIds: ['srv-orthopaedics'],
     avatarUrl: '/images/doctors/dr-david-okafor.jpg',
     availability: [
@@ -300,7 +300,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#1e3a5f] to-[#0f766e]',
-      initials: 'DO',
+      initials: 'BB',
       gender: 'male',
     },
     featured: false,
@@ -309,18 +309,18 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-liam-patel',
     slug: 'dr-liam-patel',
-    name: 'Dr. Liam Patel',
+    name: 'Dr. Owais Malik',
     title: 'Lead Physiotherapist (Demo Profile)',
     specialty: 'Physiotherapy',
     qualifications: 'BPT, MPT (Musculoskeletal & Sports)',
     experienceYears: 8,
     rating: 4.9,
     reviewCount: 141,
-    consultationFee: 110,
-    languages: ['English', 'Hindi', 'Gujarati'],
+    consultationFee: 500,
+    languages: ['English', 'Urdu', 'Kashmiri'],
     education: [
-      'Master of Physiotherapy, University of Melbourne (Demo)',
-      'Bachelor of Physiotherapy, Apollo Institute (Demo)',
+      'Master of Physiotherapy, Sher-i-Kashmir Institute of Medical Sciences (Demo)',
+      'Bachelor of Physiotherapy, Government Medical College, Srinagar (Demo)',
     ],
     certifications: [
       'Certified Manual & Dry Needling Therapist',
@@ -329,7 +329,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Hands-on rehabilitation specialist helping patients recover strength, posture, and mobility.',
     fullBio:
-      'Dr. Liam Patel works closely with our Orthopaedic department to deliver structured, one-on-one rehabilitation programs tailored to daily life and sport.',
+      'Dr. Owais Malik works closely with our Orthopaedic department to deliver structured, one-on-one rehabilitation programs tailored to daily life and sport.',
     serviceIds: ['srv-physiotherapy'],
     avatarUrl: '/images/doctors/dr-liam-patel.jpg',
     availability: [
@@ -376,7 +376,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#0f766e] to-[#1e293b]',
-      initials: 'LP',
+      initials: 'OM',
       gender: 'male',
     },
     featured: false,
@@ -385,17 +385,17 @@ export const doctorsData: Doctor[] = [
   {
     id: 'doc-claire-bennett',
     slug: 'dr-claire-bennett',
-    name: 'Dr. Claire Bennett',
+    name: 'Dr. Mehak Dhar',
     title: 'Senior Dental Surgeon (Demo Profile)',
     specialty: 'Dentistry',
     qualifications: 'BDS, DDS (Restorative Dentistry)',
     experienceYears: 10,
     rating: 5.0,
     reviewCount: 179,
-    consultationFee: 130,
-    languages: ['English'],
+    consultationFee: 700,
+    languages: ['English', 'Urdu', 'Hindi'],
     education: [
-      'DDS, University of Michigan School of Dentistry (Demo)',
+      'BDS, Government Dental College, Srinagar (Demo)',
       'Residency in Restorative & Preventive Dentistry (Demo)',
     ],
     certifications: [
@@ -405,7 +405,7 @@ export const doctorsData: Doctor[] = [
     shortBio:
       'Gentle preventive and restorative dentist dedicated to anxiety-free oral healthcare.',
     fullBio:
-      'Dr. Claire Bennett focuses on comfortable, conservative dentistry—from routine exams and ultrasonic cleanings to natural-looking restorations.',
+      'Dr. Mehak Dhar focuses on comfortable, conservative dentistry—from routine exams and ultrasonic cleanings to natural-looking restorations.',
     serviceIds: ['srv-dentistry'],
     avatarUrl: '/images/doctors/dr-claire-bennett.jpg',
     availability: [
@@ -451,7 +451,7 @@ export const doctorsData: Doctor[] = [
     ],
     avatarTheme: {
       bg: 'from-[#0f2942] to-[#0d9488]',
-      initials: 'CB',
+      initials: 'MD',
       gender: 'female',
     },
     featured: false,

@@ -12,6 +12,7 @@ import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { AdminAppointmentsPage } from './pages/admin/AdminAppointmentsPage';
+import { AdminContactChangesPage } from './pages/admin/AdminContactChangesPage';
 import { AdminContentPage } from './pages/admin/AdminContentPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminDoctorsPage } from './pages/admin/AdminDoctorsPage';
@@ -20,6 +21,13 @@ import { AdminPatientsPage } from './pages/admin/AdminPatientsPage';
 import { AdminSchedulesPage } from './pages/admin/AdminSchedulesPage';
 import { AdminServicesPage } from './pages/admin/AdminServicesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { AdminStaffPage } from './pages/admin/AdminStaffPage';
+import { ReceptionAppointmentsPage } from './pages/reception/ReceptionAppointmentsPage';
+import { ReceptionDashboardPage } from './pages/reception/ReceptionDashboardPage';
+import { ReceptionLoginPage } from './pages/reception/ReceptionLoginPage';
+import { ReceptionPatientsPage } from './pages/reception/ReceptionPatientsPage';
+import { ReceptionWalkInPage } from './pages/reception/ReceptionWalkInPage';
+import { ReceptionLayout } from './components/reception/ReceptionLayout';
 
 export function App() {
   return (
@@ -34,10 +42,21 @@ export function App() {
           <Route path="appointments" element={<AdminAppointmentsPage />} />
           <Route path="doctors" element={<AdminDoctorsPage />} />
           <Route path="patients" element={<AdminPatientsPage />} />
+          <Route path="staff" element={<AdminStaffPage />} />
+          <Route path="contact-changes" element={<AdminContactChangesPage />} />
           <Route path="services" element={<AdminServicesPage />} />
           <Route path="schedules" element={<AdminSchedulesPage />} />
           <Route path="content" element={<AdminContentPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+        </Route>
+
+        {/* Receptionist (Front Desk) Portal Routes */}
+        <Route path="/reception/login" element={<ReceptionLoginPage />} />
+        <Route path="/reception" element={<ReceptionLayout />}>
+          <Route index element={<ReceptionDashboardPage />} />
+          <Route path="walk-in" element={<ReceptionWalkInPage />} />
+          <Route path="patients" element={<ReceptionPatientsPage />} />
+          <Route path="appointments" element={<ReceptionAppointmentsPage />} />
         </Route>
 
         {/* Public Clinic Website Routes */}

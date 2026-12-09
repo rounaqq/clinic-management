@@ -12,7 +12,8 @@ const iconMap = {
 };
 
 export function AboutPage() {
-  const { config: clinic, images } = useSiteData();
+  const { config: clinic, images, pages } = useSiteData();
+  const about = pages.about;
 
   return (
     <div className="animate-fade-in-up">
@@ -20,7 +21,7 @@ export function AboutPage() {
       <section className="relative overflow-hidden bg-gradient-to-b from-[#071426] via-[#0b1f3b] to-[#102b52] py-16 text-white sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-            Thoughtful, connected healthcare built around patients.
+            {about.heading}
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-300">
             {clinic.about.mission}
@@ -32,7 +33,7 @@ export function AboutPage() {
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-7">
-            <SectionHeading title="Why we built CareNest Medical Clinic" />
+            <SectionHeading title={about.storyHeading} />
             {clinic.about.story.map((paragraph, index) => (
               <p key={index} className="text-base leading-relaxed text-slate-600">
                 {paragraph}
@@ -49,14 +50,14 @@ export function AboutPage() {
               />
               <div className="p-5">
                 <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                  Our Vision
+                  {about.visionEyebrow}
                 </p>
                 <p className="mt-2 font-display text-lg font-bold leading-snug text-slate-900">
                   &ldquo;{clinic.about.vision}&rdquo;
                 </p>
                 <div className="mt-5">
                   <Button to="/doctors" className="w-full">
-                    Meet Our Physicians
+                    {about.visionCtaLabel}
                   </Button>
                 </div>
               </div>
@@ -69,8 +70,8 @@ export function AboutPage() {
       <section className="border-y border-slate-200 bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading
-            eyebrow="Clinical Standards"
-            title="Four principles that guide every visit"
+            eyebrow={about.valuesEyebrow}
+            title={about.valuesHeading}
             align="center"
           />
 

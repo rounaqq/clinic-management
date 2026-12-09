@@ -2,8 +2,8 @@ import {
   BriefcaseMedical,
   CalendarCheck,
   CalendarClock,
-  DollarSign,
   FileEdit,
+  IndianRupee,
   Stethoscope,
   Users,
 } from 'lucide-react';
@@ -12,6 +12,8 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { adminApi, type AdminDashboardData } from '../../services/adminApi';
+import { formatInr } from '../../utils/currency';
+import { formatDateDdMmYyyy } from '../../utils/date';
 
 export function AdminDashboardPage() {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -63,9 +65,9 @@ export function AdminDashboardPage() {
     },
     {
       label: 'Estimated Revenue',
-      value: `$${data.stats.estimatedRevenue}`,
+      value: formatInr(data.stats.estimatedRevenue),
       sub: 'Non-cancelled visits',
-      icon: DollarSign,
+      icon: IndianRupee,
     },
   ];
 
@@ -251,10 +253,10 @@ export function AdminDashboardPage() {
                     <span className="text-xs text-slate-400">({appt.specialty})</span>
                   </td>
                   <td className="px-3 py-3 text-slate-600">
-                    {appt.appointment_date} &bull; {appt.time_slot}
+                    {formatDateDdMmYyyy(appt.appointment_date)} &bull; {appt.time_slot}
                   </td>
                   <td className="px-3 py-3 font-semibold text-slate-900">
-                    ${appt.consultation_fee}
+                    {formatInr(appt.consultation_fee)}
                   </td>
                   <td className="px-3 py-3">
                     <Badge

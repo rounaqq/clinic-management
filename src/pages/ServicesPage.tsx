@@ -5,6 +5,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ServiceIcon } from '../components/ui/ServiceIcon';
 import { useSiteData } from '../context/useSiteData';
+import { formatInr } from '../utils/currency';
 import type { ServiceCategory } from '../types/clinic';
 
 const categories: Array<'All' | ServiceCategory> = [
@@ -18,7 +19,8 @@ const categories: Array<'All' | ServiceCategory> = [
 ];
 
 export function ServicesPage() {
-  const { services } = useSiteData();
+  const { services, pages } = useSiteData();
+  const copy = pages.services;
   const [selectedCategory, setSelectedCategory] = useState<'All' | ServiceCategory>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -41,12 +43,9 @@ export function ServicesPage() {
       <section className="bg-gradient-to-b from-[#071426] via-[#0b1f3b] to-[#102b52] py-14 text-white sm:py-18">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-            Six outpatient specialities with transparent fees
+            {copy.heading}
           </h1>
-          <p className="mt-4 max-w-2xl text-lg text-slate-300">
-            Explore our six medical departments. Select any speciality to book directly with a
-            CareNest specialist.
-          </p>
+          <p className="mt-4 max-w-2xl text-lg text-slate-300">{copy.description}</p>
 
           <div className="mt-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap gap-2">
@@ -72,7 +71,7 @@ export function ServicesPage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search specialities..."
+                placeholder={copy.searchPlaceholder}
                 aria-label="Search medical services"
                 className="w-full rounded-full border border-white/20 bg-white/10 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-slate-300 backdrop-blur-md focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
               />
@@ -85,11 +84,9 @@ export function ServicesPage() {
         {filteredServices.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
             <p className="font-display text-lg font-bold text-slate-900">
-              No matching specialities found
+              {copy.emptyHeading}
             </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Try clearing your search or selecting another department.
-            </p>
+            <p className="mt-1 text-sm text-slate-500">{copy.emptyDescription}</p>
             <Button
               variant="outline"
               size="sm"
@@ -99,7 +96,7 @@ export function ServicesPage() {
                 setSearchQuery('');
               }}
             >
-              Reset Filters
+              {copy.resetLabel}
             </Button>
           </div>
         ) : (
@@ -124,7 +121,7 @@ export function ServicesPage() {
                     </div>
                     <div className="text-right">
                       <p className="font-display text-2xl font-extrabold text-clinic-primary">
-                        ${service.price}
+                        {formatInr(service.price)}
                       </p>
                       <p className="inline-flex items-center gap-1 text-xs text-slate-500">
                         <Clock className="h-3 w-3" /> {service.durationMinutes} min
@@ -151,7 +148,7 @@ export function ServicesPage() {
 
                 <div className="mt-6 flex items-center justify-end border-t border-slate-100 pt-4">
                   <Button to={`/book?service=${service.id}`} size="sm">
-                    Book This Speciality
+                    {copy.bookLabel}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>

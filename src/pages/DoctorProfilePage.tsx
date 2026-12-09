@@ -8,6 +8,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { formatInr } from '../utils/currency';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { DoctorAvatar } from '../components/ui/DoctorAvatar';
@@ -15,20 +16,19 @@ import { useSiteData } from '../context/useSiteData';
 
 export function DoctorProfilePage() {
   const { slug } = useParams<{ slug: string }>();
-  const { doctors } = useSiteData();
+  const { doctors, pages } = useSiteData();
+  const copy = pages.doctorProfile;
   const doctor = slug ? doctors.find((d) => d.slug === slug) : undefined;
 
   if (!doctor) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
         <h1 className="font-display text-3xl font-bold text-clinic-primary">
-          Doctor profile not found
+          {copy.notFoundHeading}
         </h1>
-        <p className="mt-2 text-slate-600">
-          The physician profile you are looking for does not exist or may have been moved.
-        </p>
+        <p className="mt-2 text-slate-600">{copy.notFoundDescription}</p>
         <Button to="/doctors" className="mt-6">
-          Browse All Doctors
+          {copy.browseLabel}
         </Button>
       </div>
     );
@@ -43,7 +43,7 @@ export function DoctorProfilePage() {
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-clinic-primary"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to Our Doctors
+            {copy.backLabel}
           </Link>
 
           <div className="mt-6 flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
@@ -52,13 +52,13 @@ export function DoctorProfilePage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="teal">{doctor.specialty}</Badge>
-                  <Badge tone="amber">Demo Profile</Badge>
+                  <Badge tone="amber">{copy.availableBadge}</Badge>
                 </div>
                 <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-clinic-primary sm:text-4xl">
                   {doctor.name}
                 </h1>
                 <p className="mt-1 text-base font-medium text-slate-600">
-                  {doctor.qualifications} &bull; {doctor.experienceYears} years experience
+                  {doctor.qualifications} &bull; {doctor.experienceYears} {copy.experienceLabel}
                 </p>
 
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
@@ -76,14 +76,14 @@ export function DoctorProfilePage() {
 
             <div className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-5 lg:w-72">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Consultation Fee
+                {copy.consultFeeHeading}
               </p>
               <p className="mt-1 font-display text-3xl font-extrabold text-clinic-primary">
-                ${doctor.consultationFee}
+                {formatInr(doctor.consultationFee)}
               </p>
               <Button to={`/book?doctor=${doctor.id}`} className="mt-4 w-full">
                 <CalendarCheck className="h-4 w-4" />
-                Book Appointment
+                {copy.bookLabel}
               </Button>
             </div>
           </div>
@@ -94,7 +94,7 @@ export function DoctorProfilePage() {
         <div className="space-y-8 lg:col-span-7">
           <div>
             <h2 className="font-display text-xl font-bold text-clinic-primary">
-              About {doctor.name}
+              {copy.aboutPrefix} {doctor.name}
             </h2>
             <p className="mt-3 text-base leading-relaxed text-slate-600">{doctor.fullBio}</p>
           </div>
@@ -102,7 +102,7 @@ export function DoctorProfilePage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <h3 className="flex items-center gap-2 font-display text-lg font-bold text-clinic-primary">
               <GraduationCap className="h-5 w-5 text-blue-600" />
-              Education &amp; Training (Demo)
+              {copy.educationHeading}
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
               {doctor.education.map((item) => (
@@ -117,7 +117,7 @@ export function DoctorProfilePage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <h3 className="flex items-center gap-2 font-display text-lg font-bold text-clinic-primary">
               <Award className="h-5 w-5 text-blue-600" />
-              Certifications &amp; Memberships
+              {copy.certificationsHeading}
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
               {doctor.certifications.map((cert) => (
@@ -135,11 +135,9 @@ export function DoctorProfilePage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h3 className="flex items-center gap-2 font-display text-lg font-bold text-clinic-primary">
               <Clock className="h-5 w-5 text-blue-600" />
-              Weekly Appointment Slots (Demo)
+              {copy.availabilityHeading}
             </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Grayed-out times represent already-booked slots.
-            </p>
+            <p className="mt-1 text-xs text-slate-500">{copy.availabilityHelper}</p>
 
             <div className="mt-5 space-y-4">
               {doctor.availability.map((dayEntry) => (
@@ -166,7 +164,7 @@ export function DoctorProfilePage() {
             </div>
 
             <Button to={`/book?doctor=${doctor.id}`} className="mt-6 w-full">
-              Schedule with {doctor.name}
+              {copy.schedulePrefix} {doctor.name}
             </Button>
           </div>
         </div>

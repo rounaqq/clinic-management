@@ -1,12 +1,17 @@
-import type { ClinicConfig, Doctor, FAQItem, Service } from '../types/clinic';
+import type { PublishedSiteContent } from '../data/siteContent';
+import type { Doctor, Service } from '../types/clinic';
+
+export type { PublishedSiteContent, SectionVisibilityConfig, SiteTestimonial } from '../data/siteContent';
 
 const TOKEN_KEY = 'carenest_admin_token';
+
+export type StaffRole = 'admin' | 'receptionist';
 
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: string;
+  role: StaffRole;
 }
 
 export interface AdminDashboardData {
@@ -58,6 +63,49 @@ export interface AdminAppointmentRow {
   patient_email: string;
   patient_phone: string;
   is_new_patient: boolean;
+  payment_status: PaymentStatus | null;
+  payment_order_id: string | null;
+  payment_id: string | null;
+  payment_method: string | null;
+  payment_currency: string | null;
+  payment_amount: number | null;
+  payment_transaction_date: string | null;
+}
+
+export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+
+export interface AdminPaymentDetail {
+  id: string;
+  orderId: string;
+  paymentId: string | null;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  method: string | null;
+  errorReason: string | null;
+  transactionDate: string | null;
+  createdAt: string | null;
+  patientId: string;
+  appointmentId: string | null;
+}
+
+export interface AdminAppointmentPayment {
+  appointment: {
+    id: string;
+    reference_id: string;
+    appointment_date: string;
+    time_slot: string;
+    status: string;
+    consultation_fee: number;
+    visit_reason: string;
+    doctor_name: string;
+    specialty: string;
+    service_name: string | null;
+    patient_name: string;
+    patient_email: string;
+    patient_phone: string;
+  };
+  payment: AdminPaymentDetail | null;
 }
 
 export interface AdminPatientRow {
@@ -71,38 +119,246 @@ export interface AdminPatientRow {
   last_visit_date: string | null;
 }
 
-export interface SiteTestimonial {
+export interface ReceptionAppointment {
   id: string;
-  patientName: string;
-  patientContext: string;
-  department: string;
-  doctorName: string;
-  rating: number;
-  quote: string;
+  reference_id: string;
+  appointment_date: string;
+  time_slot: string;
+  status: string;
+  booking_source: 'Online' | 'Walk-in';
+  queue_status: string;
+  consultation_fee: number;
+  doctor_name: string;
+  specialty: string;
+  patient_name: string;
+  patient_phone: string;
 }
 
-export interface SectionVisibilityConfig {
-  specialities: boolean;
-  statsStrip: boolean;
-  whyChooseUs: boolean;
-  featuredDoctors: boolean;
-  howItWorks: boolean;
-  faqs: boolean;
-  ctaBanner: boolean;
-}
-
-export interface PublishedSiteContent {
-  config: ClinicConfig;
-  faqs: FAQItem[];
-  testimonials: SiteTestimonial[];
-  images: {
-    heroBackground: string;
-    whyChoose3d: string;
-    about3d: string;
-    clinicInterior: string;
+export interface ReceptionDashboardData {
+  date: string;
+  stats: {
+    todayTotal: number;
+    onlineToday: number;
+    walkInToday: number;
+    waiting: number;
+    inConsultation: number;
+    completedToday: number;
+    cancelledToday: number;
+    newPatientsToday: number;
+    unreadNotifications: number;
   };
-  sectionVisibility?: SectionVisibilityConfig;
-  footerNote: string;
+  todayAppointments: ReceptionAppointment[];
+  upcoming: ReceptionAppointment[];
+}
+
+export interface ReceptionDoctor {
+  id: string;
+  name: string;
+  specialty: string;
+  consultationFee: number;
+}
+
+export interface ReceptionService {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  durationMinutes: number;
+}
+
+export interface ReceptionSlot {
+  time: string;
+  available: boolean;
+}
+
+export interface ReceptionPatientSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+  isNewPatient: boolean;
+  appointmentCount: number;
+  lastVisitDate: string | null;
+}
+
+export type PatientLookupResult =
+  | { status: 'new' }
+  | { status: 'conflict' }
+  | {
+      status: 'found';
+      matchedVia: 'phone' | 'email' | 'both';
+      patient: ReceptionPatientSummary;
+    };
+
+export interface ReceptionPatientAppointment {
+  id: string;
+  reference_id: string;
+  appointment_date: string;
+  time_slot: string;
+  status: string;
+  queue_status: string;
+  booking_source: string;
+  visit_reason: string;
+  consultation_fee: number;
+  doctor_name: string;
+  specialty: string;
+  service_name: string | null;
+}
+
+export interface ReceptionPatientPayment {
+  id: string;
+  source: string;
+  amount: number;
+  currency: string;
+  status: string;
+  method: string | null;
+  date: string;
+}
+
+export interface ReceptionContactChange {
+  id: string;
+  newEmail: string;
+  newPhone: string;
+  otpVerified: boolean;
+  status: string;
+  createdAt: string;
+}
+
+export interface ReceptionPatientDetail {
+  patient: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    dateOfBirth: string;
+    isNewPatient: boolean;
+    createdAt: string | null;
+  };
+  summary: {
+    totalVisits: number;
+    completedVisits: number;
+    lastVisitDate: string | null;
+    totalPaid: number;
+  };
+  appointments: ReceptionPatientAppointment[];
+  payments: ReceptionPatientPayment[];
+  pendingContactChanges: ReceptionContactChange[];
+}
+
+export interface ReceptionNotification {
+  id: string;
+  type: string;
+  appointmentId: string | null;
+  patientName: string;
+  doctorName: string;
+  appointmentDate: string;
+  timeSlot: string;
+  referenceId: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface ReceptionAppointmentRow {
+  id: string;
+  reference_id: string;
+  doctor_id: string;
+  service_id: string | null;
+  patient_id: string;
+  appointment_date: string;
+  time_slot: string;
+  visit_reason: string;
+  status: string;
+  queue_status: string;
+  booking_source: string;
+  checked_in_at: string | null;
+  created_by_staff: string | null;
+  consultation_fee: number;
+  doctor_name: string;
+  specialty: string;
+  service_name: string | null;
+  patient_name: string;
+  patient_email: string;
+  patient_phone: string;
+  payment_status: string | null;
+}
+
+export interface WalkInResult {
+  referenceId: string;
+  appointmentId: string;
+  patientId: string;
+  isNewPatient: boolean;
+  consultationFee: number;
+  payment: { id: string; amount: number; method: string; status: string };
+}
+
+export interface ReceptionReceipt {
+  appointment: {
+    id: string;
+    reference_id: string;
+    appointment_date: string;
+    time_slot: string;
+    visit_reason: string;
+    status: string;
+    booking_source: string;
+    consultation_fee: number;
+    doctor_name: string;
+    specialty: string;
+    service_name: string | null;
+    patient_name: string;
+    patient_email: string;
+    patient_phone: string;
+  };
+  payment: {
+    source: string;
+    id: string;
+    amount: number;
+    currency: string;
+    status: string;
+    method: string | null;
+    orderId: string | null;
+    paymentId: string | null;
+    transactionDate: string | null;
+    recordedBy: string;
+  } | null;
+}
+
+export interface AdminStaff {
+  id: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  active: boolean;
+  createdAt: string;
+  activityCount: number;
+  lastActive: string | null;
+}
+
+export interface AdminStaffActivity {
+  id: string;
+  staffId: string | null;
+  staffName: string;
+  staffRole: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  detail: string;
+  createdAt: string;
+}
+
+export interface AdminContactChange {
+  id: string;
+  patientId: string;
+  patientName: string;
+  currentEmail: string;
+  currentPhone: string;
+  newEmail: string;
+  newPhone: string;
+  otpVerified: boolean;
+  status: string;
+  requestedBy: string;
+  createdAt: string;
 }
 
 export function getStoredAdminToken(): string | null {
@@ -167,11 +423,19 @@ export const adminApi = {
     return apiRequest('/api/admin/dashboard');
   },
 
+  getReceptionDashboard(): Promise<ReceptionDashboardData> {
+    return apiRequest('/api/reception/dashboard');
+  },
+
   getAppointments(status = 'All', search = ''): Promise<{ appointments: AdminAppointmentRow[] }> {
     const params = new URLSearchParams();
     if (status && status !== 'All') params.set('status', status);
     if (search.trim()) params.set('search', search.trim());
     return apiRequest(`/api/admin/appointments?${params.toString()}`);
+  },
+
+  getAppointmentPayment(id: string): Promise<AdminAppointmentPayment> {
+    return apiRequest(`/api/admin/appointments/${id}/payment`);
   },
 
   updateAppointmentStatus(
@@ -321,6 +585,195 @@ export const adminApi = {
       method: 'PUT',
       body: JSON.stringify({ content }),
     });
+  },
+
+  // ----- Front desk (receptionist) -----
+  getReceptionDoctors(): Promise<{ doctors: ReceptionDoctor[] }> {
+    return apiRequest('/api/reception/doctors');
+  },
+
+  getReceptionServices(): Promise<{ services: ReceptionService[] }> {
+    return apiRequest('/api/reception/services');
+  },
+
+  getReceptionSlots(
+    doctorId: string,
+    date: string,
+    durationMinutes: number,
+  ): Promise<{ doctorId: string; date: string; day: string; slots: ReceptionSlot[] }> {
+    const params = new URLSearchParams({ doctorId, date, durationMinutes: String(durationMinutes) });
+    return apiRequest(`/api/reception/slots?${params.toString()}`);
+  },
+
+  createWalkIn(payload: {
+    doctorId: string;
+    serviceId?: string;
+    date: string;
+    timeSlot: string;
+    visitReason?: string;
+    paymentMethod: string;
+    paymentStatus: string;
+    patient: {
+      patientId?: string;
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      dateOfBirth?: string;
+    };
+  }): Promise<WalkInResult> {
+    return apiRequest('/api/reception/walk-ins', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listReceptionPatients(search = ''): Promise<{ patients: ReceptionPatientSummary[] }> {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('search', search.trim());
+    return apiRequest(`/api/reception/patients?${params.toString()}`);
+  },
+
+  lookupReceptionPatient(phone: string, email = ''): Promise<PatientLookupResult> {
+    const params = new URLSearchParams();
+    if (phone.trim()) params.set('phone', phone.trim());
+    if (email.trim()) params.set('email', email.trim());
+    return apiRequest(`/api/reception/patients/lookup?${params.toString()}`);
+  },
+
+  getReceptionPatient(id: string): Promise<ReceptionPatientDetail> {
+    return apiRequest(`/api/reception/patients/${id}`);
+  },
+
+  requestContactChange(
+    id: string,
+    newEmail: string,
+    newPhone: string,
+  ): Promise<{ requestId: string; demoCode: string; expiresInSeconds: number }> {
+    return apiRequest(`/api/reception/patients/${id}/contact-change`, {
+      method: 'POST',
+      body: JSON.stringify({ newEmail, newPhone }),
+    });
+  },
+
+  verifyContactChange(
+    id: string,
+    requestId: string,
+    code: string,
+  ): Promise<{ verified: boolean; status: string; message: string }> {
+    return apiRequest(`/api/reception/patients/${id}/contact-change/${requestId}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+  },
+
+  getReceptionNotifications(): Promise<{ unread: number; notifications: ReceptionNotification[] }> {
+    return apiRequest('/api/reception/notifications');
+  },
+
+  markReceptionNotificationRead(id: string): Promise<{ id: string; isRead: boolean }> {
+    return apiRequest(`/api/reception/notifications/${id}/read`, { method: 'POST' });
+  },
+
+  markAllReceptionNotificationsRead(): Promise<{ readAll: boolean }> {
+    return apiRequest('/api/reception/notifications/read-all', { method: 'POST' });
+  },
+
+  getReceptionAppointments(filters: {
+    status?: string;
+    source?: string;
+    queue?: string;
+    date?: string;
+    search?: string;
+  }): Promise<{ appointments: ReceptionAppointmentRow[] }> {
+    const params = new URLSearchParams();
+    if (filters.status && filters.status !== 'All') params.set('status', filters.status);
+    if (filters.source && filters.source !== 'All') params.set('source', filters.source);
+    if (filters.queue && filters.queue !== 'All') params.set('queue', filters.queue);
+    if (filters.date) params.set('date', filters.date);
+    if (filters.search?.trim()) params.set('search', filters.search.trim());
+    return apiRequest(`/api/reception/appointments?${params.toString()}`);
+  },
+
+  updateReceptionAppointmentStatus(
+    id: string,
+    status: 'Confirmed' | 'Completed' | 'Cancelled',
+  ): Promise<{ id: string; status: string; queueStatus: string }> {
+    return apiRequest(`/api/reception/appointments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  updateReceptionAppointmentQueue(
+    id: string,
+    queueStatus: string,
+  ): Promise<{ id: string; queueStatus: string }> {
+    return apiRequest(`/api/reception/appointments/${id}/queue`, {
+      method: 'PATCH',
+      body: JSON.stringify({ queueStatus }),
+    });
+  },
+
+  checkInReceptionAppointment(id: string): Promise<{ id: string; queueStatus: string }> {
+    return apiRequest(`/api/reception/appointments/${id}/check-in`, { method: 'PATCH' });
+  },
+
+  rescheduleReceptionAppointment(
+    id: string,
+    date: string,
+    timeSlot: string,
+  ): Promise<{ id: string; date: string; timeSlot: string; status: string }> {
+    return apiRequest(`/api/reception/appointments/${id}/reschedule`, {
+      method: 'PATCH',
+      body: JSON.stringify({ date, timeSlot }),
+    });
+  },
+
+  getReceptionAppointmentPayment(id: string): Promise<ReceptionReceipt> {
+    return apiRequest(`/api/reception/appointments/${id}/payment`);
+  },
+
+  // ----- Admin: staff management -----
+  getStaff(): Promise<{ staff: AdminStaff[] }> {
+    return apiRequest('/api/admin/staff');
+  },
+
+  createStaff(payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: StaffRole;
+  }): Promise<{ id: string; name: string; email: string; role: StaffRole; active: boolean }> {
+    return apiRequest('/api/admin/staff', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateStaff(
+    id: string,
+    payload: { name?: string; active?: boolean; password?: string },
+  ): Promise<{ id: string; updated: boolean }> {
+    return apiRequest(`/api/admin/staff/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getStaffActivity(): Promise<{ activity: AdminStaffActivity[] }> {
+    return apiRequest('/api/admin/staff/activity');
+  },
+
+  getContactChanges(): Promise<{ requests: AdminContactChange[] }> {
+    return apiRequest('/api/admin/contact-changes');
+  },
+
+  approveContactChange(id: string): Promise<{ approved: boolean }> {
+    return apiRequest(`/api/admin/contact-changes/${id}/approve`, { method: 'POST' });
+  },
+
+  rejectContactChange(id: string): Promise<{ rejected: boolean }> {
+    return apiRequest(`/api/admin/contact-changes/${id}/reject`, { method: 'POST' });
   },
 };
 

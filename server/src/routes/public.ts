@@ -1,8 +1,22 @@
+import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db/database.js';
+import {
+  type AuthenticatedRequest,
+  requirePatient,
+  signPatientToken,
+  verifyPatientToken,
+} from '../middleware/auth.js';
 import { intervalsOverlap, parseTimeToMinutes } from '../utils/time.js';
-import { isValidEmail, isValidIsoDate, isValidPhone } from '../utils/validation.js';
+import {
+  isValidEmail,
+  isValidIsoDate,
+  isValidOtp,
+  isValidPhone,
+  normalizeEmail,
+  normalizePhone,
+} from '../utils/validation.js';
 
 export const publicRouter = Router();
 
@@ -49,6 +63,56 @@ interface ScheduleRow {
   day_of_week: string;
   time_slot: string;
   available: number | boolean;
+}
+
+interface PatientRow {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  date_of_birth: string;
+  is_new_patient: number | boolean;
+  email_normalized?: string;
+  phone_normalized?: string;
+}
+
+interface PatientVerificationRow {
+  id: string;
+  patient_id: string;
+  code_hash: string;
+  attempts: number;
+  consumed: number | boolean;
+  expires_at: string;
+}
+
+const OTP_TTL_MINUTES = 10;
+const OTP_MAX_ATTEMPTS = 5;
+const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+
+function toPatientAccount(patient: PatientRow, isNewPatient: boolean) {
+  return {
+    id: patient.id,
+    fullName: patient.full_name,
+    email: patient.email,
+    phone: patient.phone,
+    dateOfBirth: patient.date_of_birth,
+    isNewPatient,
+  };
+}
+
+async function findPatientByEmail(email: string): Promise<PatientRow | undefined> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return undefined;
+  return db.queryOne<PatientRow>(
+    'SELECT * FROM patients WHERE email_normalized = $1 OR lower(trim(email)) = $1',
+    [normalized],
+  );
+}
+
+async function findPatientByPhone(phone: string): Promise<PatientRow | undefined> {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return undefined;
+  return db.queryOne<PatientRow>('SELECT * FROM patients WHERE phone_normalized = $1', [normalized]);
 }
 
 export async function mapDoctorsWithRelations(onlyActive = true) {
@@ -205,29 +269,412 @@ publicRouter.get('/slots', async (req, res) => {
     [doctorId, dateStr],
   );
 
-  const slots = scheduleSlots.map((slot) => {
-    const slotStart = parseTimeToMinutes(slot.time_slot);
-    const hasOverlap = bookedRows.some((b) => {
-      if (b.time_slot === slot.time_slot) return true;
+  // Slots currently held by an in-progress payment are hidden so other patients
+  // are not shown a slot that would be rejected at checkout.
+  const heldRows = await db.queryAll<{ time_slot: string }>(
+    "SELECT time_slot FROM slot_reservations WHERE doctor_id = $1 AND appointment_date = $2 AND status = 'Active' AND expires_at >= $3",
+    [doctorId, dateStr, new Date().toISOString()],
+  );
+
+  const overlaps = (
+    rows: Array<{ time_slot: string; duration_minutes?: number }>,
+    slotTime: string,
+    slotStart: number | null,
+  ) =>
+    rows.some((b) => {
+      if (b.time_slot === slotTime) return true;
       const bStart = parseTimeToMinutes(b.time_slot);
       if (slotStart === null || bStart === null) return false;
       return intervalsOverlap(slotStart, requestedDuration, bStart, Number(b.duration_minutes || 30));
     });
+
+  const slots = scheduleSlots.map((slot) => {
+    const slotStart = parseTimeToMinutes(slot.time_slot);
+    const blocked = overlaps(bookedRows, slot.time_slot, slotStart) || overlaps(heldRows, slot.time_slot, slotStart);
     return {
       time: slot.time_slot,
-      available: Boolean(slot.available) && !hasOverlap,
+      available: Boolean(slot.available) && !blocked,
     };
   });
 
   res.json({ doctorId, date: dateStr, day: dayKey, slots });
 });
 
+// ---- Returning-patient recognition & identity verification ----
+
+// Reports whether an email/phone maps to an existing patient WITHOUT exposing PII.
+publicRouter.post('/patients/lookup', async (req, res) => {
+  const { email, phone } = req.body as { email?: string; phone?: string };
+  const emailInput = email?.trim() ?? '';
+  const phoneInput = phone?.trim() ?? '';
+
+  if (!emailInput && !phoneInput) {
+    res.status(400).json({ error: 'Provide an email address or phone number to check.' });
+    return;
+  }
+
+  const emailMatch = emailInput ? await findPatientByEmail(emailInput) : undefined;
+  const phoneMatch = phoneInput ? await findPatientByPhone(phoneInput) : undefined;
+
+  if (emailMatch && phoneMatch && emailMatch.id !== phoneMatch.id) {
+    res.json({ status: 'conflict' });
+    return;
+  }
+
+  const match = emailMatch ?? phoneMatch;
+  if (!match) {
+    res.json({ status: 'new' });
+    return;
+  }
+
+  res.json({
+    status: 'found',
+    matchedVia: emailMatch && phoneMatch ? 'both' : emailMatch ? 'email' : 'phone',
+  });
+});
+
+// Issues a single-use, expiring OTP for a recognised patient (no PII is returned).
+publicRouter.post('/patients/otp/request', async (req, res) => {
+  const { email, phone } = req.body as { email?: string; phone?: string };
+  const emailInput = email?.trim() ?? '';
+  const phoneInput = phone?.trim() ?? '';
+
+  if (!emailInput && !phoneInput) {
+    res.status(400).json({ error: 'Provide an email address or phone number.' });
+    return;
+  }
+
+  const emailMatch = emailInput ? await findPatientByEmail(emailInput) : undefined;
+  const phoneMatch = phoneInput ? await findPatientByPhone(phoneInput) : undefined;
+
+  if (emailMatch && phoneMatch && emailMatch.id !== phoneMatch.id) {
+    res.status(409).json({
+      error:
+        'This email and phone number belong to different patient records. Please contact the clinic.',
+      code: 'IDENTITY_CONFLICT',
+    });
+    return;
+  }
+
+  const patient = emailMatch ?? phoneMatch;
+  if (!patient) {
+    res.status(404).json({
+      error: 'No existing patient record found for these details.',
+      code: 'NOT_FOUND',
+    });
+    return;
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const codeHash = await bcrypt.hash(code, 10);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000).toISOString();
+
+  // Invalidate any outstanding codes before issuing a new one
+  await db.execute('DELETE FROM patient_verifications WHERE patient_id = $1 AND consumed = $2', [
+    patient.id,
+    false,
+  ]);
+
+  const id = `otp-${crypto.randomUUID().slice(0, 8)}`;
+  await db.execute(
+    'INSERT INTO patient_verifications (id, patient_id, code_hash, attempts, consumed, expires_at) VALUES ($1, $2, $3, $4, $5, $6)',
+    [id, patient.id, codeHash, 0, false, expiresAt],
+  );
+
+  // Demo system: the code is surfaced so it can be shown on screen (no email/SMS
+  // provider). This is disabled in production so demo OTPs can never be used.
+  res.json({
+    otpSent: true,
+    ...(isProduction ? {} : { demo: true, demoCode: code }),
+    expiresInSeconds: OTP_TTL_MINUTES * 60,
+  });
+});
+
+// Verifies an OTP and returns a persistent patient session token + the patient's saved details.
+publicRouter.post('/patients/otp/verify', async (req, res) => {
+  const { email, phone, code } = req.body as { email?: string; phone?: string; code?: string };
+  const emailInput = email?.trim() ?? '';
+  const phoneInput = phone?.trim() ?? '';
+
+  if ((!emailInput && !phoneInput) || !code || !isValidOtp(code)) {
+    res.status(400).json({ error: 'Valid contact details and a 6-digit code are required.' });
+    return;
+  }
+
+  const emailMatch = emailInput ? await findPatientByEmail(emailInput) : undefined;
+  const phoneMatch = phoneInput ? await findPatientByPhone(phoneInput) : undefined;
+
+  if (emailMatch && phoneMatch && emailMatch.id !== phoneMatch.id) {
+    res.status(409).json({
+      error: 'This email and phone number belong to different patient records.',
+      code: 'IDENTITY_CONFLICT',
+    });
+    return;
+  }
+
+  const patient = emailMatch ?? phoneMatch;
+  if (!patient) {
+    res.status(404).json({ error: 'No existing patient record found.', code: 'NOT_FOUND' });
+    return;
+  }
+
+  const record = await db.queryOne<PatientVerificationRow>(
+    'SELECT * FROM patient_verifications WHERE patient_id = $1 AND consumed = $2 ORDER BY created_at DESC LIMIT 1',
+    [patient.id, false],
+  );
+  if (!record) {
+    res
+      .status(400)
+      .json({ error: 'No active verification code. Please request a new one.', code: 'NO_CODE' });
+    return;
+  }
+  if (new Date(record.expires_at).getTime() < Date.now()) {
+    res.status(410).json({
+      error: 'Your verification code has expired. Please request a new one.',
+      code: 'EXPIRED',
+    });
+    return;
+  }
+  if (Number(record.attempts) >= OTP_MAX_ATTEMPTS) {
+    res.status(429).json({
+      error: 'Too many incorrect attempts. Please request a new code.',
+      code: 'TOO_MANY_ATTEMPTS',
+    });
+    return;
+  }
+
+  const isMatch = await bcrypt.compare(code.trim(), record.code_hash);
+  if (!isMatch) {
+    await db.execute('UPDATE patient_verifications SET attempts = attempts + 1 WHERE id = $1', [
+      record.id,
+    ]);
+    res.status(401).json({ error: 'Incorrect verification code.', code: 'INVALID_CODE' });
+    return;
+  }
+
+  await db.execute('UPDATE patient_verifications SET consumed = $1 WHERE id = $2', [true, record.id]);
+
+  const token = signPatientToken(patient.id, patient.email);
+  res.json({ verified: true, token, patient: toPatientAccount(patient, false) });
+});
+
+// Restores a persistent patient session and returns the saved details (PII gated by token).
+publicRouter.get('/patients/me', requirePatient, async (req: AuthenticatedRequest, res) => {
+  const patient = await db.queryOne<PatientRow>('SELECT * FROM patients WHERE id = $1', [
+    req.patient?.sub ?? '',
+  ]);
+  if (!patient) {
+    res.status(404).json({ error: 'Patient record not found.' });
+    return;
+  }
+  res.json({ patient: toPatientAccount(patient, Boolean(patient.is_new_patient)) });
+});
+
+// Lets a verified returning patient update their saved details.
+publicRouter.put('/patients/me', requirePatient, async (req: AuthenticatedRequest, res) => {
+  const { fullName, email, phone, dateOfBirth } = req.body as {
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    dateOfBirth?: string;
+  };
+
+  const patient = await db.queryOne<PatientRow>('SELECT * FROM patients WHERE id = $1', [
+    req.patient?.sub ?? '',
+  ]);
+  if (!patient) {
+    res.status(404).json({ error: 'Patient record not found.' });
+    return;
+  }
+
+  const nextName = fullName?.trim() || patient.full_name;
+  const nextEmail = email?.trim() || patient.email;
+  const nextPhone = phone?.trim() || patient.phone;
+  const nextDob = dateOfBirth?.trim() || patient.date_of_birth;
+
+  if (!isValidEmail(nextEmail) || !isValidPhone(nextPhone) || !isValidIsoDate(nextDob)) {
+    res.status(400).json({ error: 'Valid email, phone, and date of birth are required.' });
+    return;
+  }
+
+  const emailNorm = normalizeEmail(nextEmail);
+  const phoneNorm = normalizePhone(nextPhone);
+
+  const emailConflict = await db.queryOne<{ id: string }>(
+    'SELECT id FROM patients WHERE email_normalized = $1 AND id <> $2',
+    [emailNorm, patient.id],
+  );
+  const phoneConflict = await db.queryOne<{ id: string }>(
+    'SELECT id FROM patients WHERE phone_normalized = $1 AND id <> $2',
+    [phoneNorm, patient.id],
+  );
+  if (emailConflict || phoneConflict) {
+    res.status(409).json({
+      error: 'That email or phone number is already linked to another patient record.',
+      code: 'CONTACT_CONFLICT',
+    });
+    return;
+  }
+
+  await db.execute(
+    'UPDATE patients SET full_name = $1, email = $2, phone = $3, date_of_birth = $4, email_normalized = $5, phone_normalized = $6 WHERE id = $7',
+    [nextName, emailNorm, nextPhone, nextDob, emailNorm, phoneNorm, patient.id],
+  );
+
+  const updated = await db.queryOne<PatientRow>('SELECT * FROM patients WHERE id = $1', [patient.id]);
+  res.json({ patient: toPatientAccount(updated ?? patient, Boolean(updated?.is_new_patient)) });
+});
+
+export interface BookingPatientInput {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  dateOfBirth?: string;
+  visitReason?: string;
+  isNewPatient?: boolean;
+}
+
+export type ResolveBookingPatientResult =
+  | {
+      ok: true;
+      patientId: string;
+      isNewPatient: boolean;
+      email: string;
+      phone: string;
+      dateOfBirth: string;
+      fullName: string;
+      visitReason: string;
+    }
+  | { ok: false; status: number; error: string; code?: string };
+
+/**
+ * Resolves the patient identity for a booking, enforcing CareNest's duplicate
+ * and identity-conflict rules. Returns the unique patient id to link to the
+ * appointment/payment, or a typed error the route should surface to the client.
+ */
+export async function resolveBookingPatient(
+  patient: BookingPatientInput,
+  patientToken?: string,
+): Promise<ResolveBookingPatientResult> {
+  const emailNorm = normalizeEmail(patient.email ?? '');
+  const phoneNorm = normalizePhone(patient.phone ?? '');
+  const session = patientToken ? verifyPatientToken(patientToken) : null;
+
+  let patientId: string;
+  let isNewPatient = patient.isNewPatient !== false;
+
+  if (session) {
+    // Verified returning patient: reuse the existing unique patient ID and update details.
+    const existing = await db.queryOne<PatientRow>('SELECT * FROM patients WHERE id = $1', [
+      session.sub,
+    ]);
+    if (!existing) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'Your patient session is no longer valid. Please verify your identity again.',
+        code: 'SESSION_INVALID',
+      };
+    }
+
+    const emailConflict = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE email_normalized = $1 AND id <> $2',
+      [emailNorm, existing.id],
+    );
+    const phoneConflict = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE phone_normalized = $1 AND id <> $2',
+      [phoneNorm, existing.id],
+    );
+    if (emailConflict || phoneConflict) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'The updated email or phone is already linked to another patient record.',
+        code: 'CONTACT_CONFLICT',
+      };
+    }
+
+    await db.execute(
+      'UPDATE patients SET full_name = $1, email = $2, phone = $3, date_of_birth = $4, email_normalized = $5, phone_normalized = $6, is_new_patient = $7 WHERE id = $8',
+      [
+        patient.fullName!.trim(),
+        emailNorm,
+        patient.phone!.trim(),
+        patient.dateOfBirth!,
+        emailNorm,
+        phoneNorm,
+        false,
+        existing.id,
+      ],
+    );
+    patientId = existing.id;
+    isNewPatient = false;
+  } else {
+    // No verified session: refuse to create a duplicate record for an already-known patient.
+    const emailExisting = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE email_normalized = $1',
+      [emailNorm],
+    );
+    const phoneExisting = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE phone_normalized = $1',
+      [phoneNorm],
+    );
+    if (emailExisting || phoneExisting) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'An existing CareNest profile matches these details. Please verify your identity to continue.',
+        code: 'VERIFICATION_REQUIRED',
+      };
+    }
+
+    patientId = `pat-${crypto.randomUUID().slice(0, 8)}`;
+    try {
+      await db.execute(
+        'INSERT INTO patients (id, full_name, email, phone, date_of_birth, is_new_patient, email_normalized, phone_normalized) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+        [
+          patientId,
+          patient.fullName!.trim(),
+          emailNorm,
+          patient.phone!.trim(),
+          patient.dateOfBirth!,
+          isNewPatient,
+          emailNorm,
+          phoneNorm,
+        ],
+      );
+    } catch {
+      // Unique index rejected a concurrent duplicate insert
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'An existing CareNest profile matches these details. Please verify your identity to continue.',
+        code: 'VERIFICATION_REQUIRED',
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    patientId,
+    isNewPatient,
+    email: emailNorm,
+    phone: patient.phone!.trim(),
+    dateOfBirth: patient.dateOfBirth!,
+    fullName: patient.fullName!.trim(),
+    visitReason: (patient.visitReason ?? '').trim(),
+  };
+}
+
 publicRouter.post('/appointments', async (req, res) => {
-  const { doctorId, serviceId, date, timeSlot, patient } = req.body as {
+  const { doctorId, serviceId, date, timeSlot, patient, patientToken } = req.body as {
     doctorId?: string;
     serviceId?: string;
     date?: string;
     timeSlot?: string;
+    patientToken?: string;
     patient?: {
       fullName?: string;
       email?: string;
@@ -310,18 +757,17 @@ publicRouter.post('/appointments', async (req, res) => {
     return;
   }
 
-  const patientId = `pat-${crypto.randomUUID().slice(0, 8)}`;
-  await db.execute(
-    'INSERT INTO patients (id, full_name, email, phone, date_of_birth, is_new_patient) VALUES ($1, $2, $3, $4, $5, $6)',
-    [
-      patientId,
-      patient.fullName.trim(),
-      patient.email.trim().toLowerCase(),
-      patient.phone.trim(),
-      patient.dateOfBirth,
-      patient.isNewPatient !== false,
-    ],
-  );
+  const resolved = await resolveBookingPatient(patient, patientToken);
+  if (!resolved.ok) {
+    res.status(resolved.status).json({
+      error: resolved.error,
+      ...(resolved.code ? { code: resolved.code } : {}),
+    });
+    return;
+  }
+  const patientId = resolved.patientId;
+  const isNewPatient = resolved.isNewPatient;
+  const emailNorm = resolved.email;
 
   const apptId = `apt-${crypto.randomUUID().slice(0, 8)}`;
   const referenceId = `CN-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -348,6 +794,30 @@ publicRouter.post('/appointments', async (req, res) => {
   } catch {
     res.status(409).json({ error: 'This appointment slot was just booked. Please select another slot.' });
     return;
+  }
+
+  // Queue a front-desk notification for the new online booking. Best-effort:
+  // a notification failure must never undo a confirmed appointment.
+  try {
+    await db.execute(
+      `INSERT INTO notifications
+        (id, type, appointment_id, patient_name, doctor_name, appointment_date, time_slot, reference_id, message, is_read, dedupe_key)
+       VALUES ($1, 'online_booking', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        `ntf-${crypto.randomUUID().slice(0, 8)}`,
+        apptId,
+        patient.fullName.trim(),
+        doctor.name,
+        date,
+        timeSlot,
+        referenceId,
+        `New online booking ${referenceId} — ${patient.fullName.trim()} with ${doctor.name} on ${date} at ${timeSlot}.`,
+        false,
+        `online-booking:${apptId}`,
+      ],
+    );
+  } catch {
+    // Ignore notification failures.
   }
 
   const doctorsList = await mapDoctorsWithRelations(true);
@@ -378,11 +848,11 @@ publicRouter.post('/appointments', async (req, res) => {
       timeSlot,
       patient: {
         fullName: patient.fullName.trim(),
-        email: patient.email.trim().toLowerCase(),
+        email: emailNorm,
         phone: patient.phone.trim(),
         dateOfBirth: patient.dateOfBirth,
         visitReason: (patient.visitReason ?? '').trim(),
-        isNewPatient: patient.isNewPatient !== false,
+        isNewPatient,
       },
     },
   });

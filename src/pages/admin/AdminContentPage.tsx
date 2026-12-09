@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { DEFAULT_SECTION_VISIBILITY } from '../../context/useSiteData';
 import { adminApi, type PublishedSiteContent, type SectionVisibilityConfig } from '../../services/adminApi';
+import { formatDateTimeDdMmYyyy } from '../../utils/date';
 
 type CmsTab = 'branding' | 'visibility' | 'about' | 'booking' | 'contact';
 
@@ -67,7 +68,7 @@ export function AdminContentPage() {
             Website Content Management (CMS)
           </h1>
           <p className="text-xs text-slate-500">
-            Last published: {publishedAt ? new Date(publishedAt).toLocaleString() : '—'}
+            Last published: {publishedAt ? formatDateTimeDdMmYyyy(publishedAt) : '—'}
           </p>
         </div>
 

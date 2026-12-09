@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { adminApi, type AdminPatientRow } from '../../services/adminApi';
+import { formatDateDdMmYyyy } from '../../utils/date';
 
 export function AdminPatientsPage() {
   const [patients, setPatients] = useState<AdminPatientRow[]>([]);
@@ -98,7 +99,7 @@ export function AdminPatientsPage() {
                       {pt.appointment_count}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-600">
-                      {pt.last_visit_date ?? '—'}
+                      {formatDateDdMmYyyy(pt.last_visit_date)}
                     </td>
                   </tr>
                 ))}

@@ -2,10 +2,14 @@ import { Clock, Mail, MapPin, Phone, ShieldPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSiteData } from '../../context/useSiteData';
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 export function Footer() {
-  const { config: clinic } = useSiteData();
+  const { config: clinic, footer, images } = useSiteData();
+  const currentYear = new Date().getFullYear();
+
+  const copyright = footer.copyright
+    .replace(/\{year\}/g, String(currentYear))
+    .replace(/\{name\}/g, clinic.name);
+  const emergencyNote = footer.emergencyNote.replace(/\{phone\}/g, clinic.emergencyPhone);
 
   return (
     <footer className="border-t border-white/10 bg-[#061224] text-slate-300">
@@ -14,71 +18,65 @@ export function Footer() {
           {/* Brand */}
           <div className="space-y-4">
             <Link to="/" className="inline-flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-200/35 bg-gradient-to-br from-[#7dd3fc] via-[#2563eb] to-[#0b254a] text-white shadow-md shadow-blue-950/40">
-                <ShieldPlus className="h-5 w-5" />
-              </div>
+              {images.footerLogo ? (
+                <img
+                  src={images.footerLogo}
+                  alt={`${clinic.shortName} logo`}
+                  className="h-10 w-auto object-contain"
+                />
+              ) : (
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-200/35 bg-gradient-to-br from-[#7dd3fc] via-[#2563eb] to-[#0b254a] text-white shadow-md shadow-blue-950/40">
+                  <ShieldPlus className="h-5 w-5" />
+                </div>
+              )}
               <div>
                 <span className="block font-display text-lg font-bold text-white">
                   {clinic.shortName}
                 </span>
                 <span className="block text-[11px] font-medium uppercase tracking-wider text-sky-400">
-                  Medical Clinic
+                  {footer.brandSubtitle}
                 </span>
               </div>
             </Link>
-            <p className="text-sm leading-relaxed text-slate-400">
-              {clinic.description}
-            </p>
+            <p className="text-sm leading-relaxed text-slate-400">{clinic.description}</p>
+            {footer.socialLinks.length > 0 && (
+              <ul className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+                {footer.socialLinks.map((social) => (
+                  <li key={`${social.label}-${social.url}`}>
+                    <a
+                      href={social.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                      {social.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           {/* Quick Links */}
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
-              Quick Links
+              {footer.quickLinksHeading}
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
-              <li>
-                <Link to="/" className="hover:text-sky-300 transition-colors">
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link to="/about" className="hover:text-sky-300 transition-colors">
-                  About Us
-                </Link>
-              </li>
-              <li>
-                <Link to="/services" className="hover:text-sky-300 transition-colors">
-                  Services &amp; Specialities
-                </Link>
-              </li>
-              <li>
-                <Link to="/doctors" className="hover:text-sky-300 transition-colors">
-                  Our Doctors
-                </Link>
-              </li>
-              <li>
-                <Link to="/book" className="hover:text-sky-300 transition-colors">
-                  Book Appointment
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact" className="hover:text-sky-300 transition-colors">
-                  Contact Us
-                </Link>
-              </li>
-              <li>
-                <Link to="/admin/login" className="text-sky-300/90 hover:text-sky-200 transition-colors">
-                  Admin Portal
-                </Link>
-              </li>
+              {footer.quickLinks.map((link) => (
+                <li key={`${link.label}-${link.to}`}>
+                  <Link to={link.to} className="hover:text-sky-300 transition-colors">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* Clinic Hours */}
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
-              Clinic Hours
+              {footer.hoursHeading}
             </h3>
             <ul className="mt-4 space-y-3 text-sm">
               {clinic.hours.map((item) => (
@@ -96,7 +94,7 @@ export function Footer() {
           {/* Contact Info */}
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
-              Contact &amp; Location
+              {footer.contactHeading}
             </h3>
             <ul className="mt-4 space-y-3 text-sm">
               <li className="flex items-start gap-2.5">
@@ -116,14 +114,55 @@ export function Footer() {
                 <span>{clinic.email}</span>
               </li>
             </ul>
+
+            {/* Staff Portals */}
+            <h3 className="mt-6 text-sm font-semibold uppercase tracking-wider text-white">
+              {footer.portalHeading}
+            </h3>
+            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <li>
+                <Link to="/admin/login" className="text-sky-300/90 hover:text-sky-200 transition-colors">
+                  {footer.adminLabel}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/reception/login"
+                  className="text-sky-300/90 hover:text-sky-200 transition-colors"
+                >
+                  {footer.receptionLabel}
+                </Link>
+              </li>
+            </ul>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center">
-          <p>
-            &copy; {CURRENT_YEAR} {clinic.name}. All rights reserved.
-          </p>
-          <p>For medical emergencies, please call 911 or visit your nearest emergency room.</p>
+        <div className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 border-t border-white/10 pt-8 text-xs text-slate-400 lg:justify-between">
+          <p className="text-center lg:text-left">{copyright}</p>
+          <p className="text-center">{emergencyNote}</p>
+          <a
+            href={footer.creditUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${footer.creditPrefix} ${footer.creditName} — visit the official website`}
+            className="group inline-flex items-center gap-2.5 rounded-lg transition-colors hover:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+          >
+            {footer.creditLogo && (
+              <img
+                src={footer.creditLogo}
+                alt={`${footer.creditName} logo`}
+                className="h-5 w-auto opacity-90 transition-opacity group-hover:opacity-100"
+                loading="lazy"
+                decoding="async"
+              />
+            )}
+            <span>
+              {footer.creditPrefix}{' '}
+              <span className="font-semibold text-sky-300 transition-colors group-hover:text-sky-200">
+                {footer.creditName}
+              </span>
+            </span>
+          </a>
         </div>
       </div>
     </footer>

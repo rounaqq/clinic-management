@@ -12,7 +12,9 @@ import {
   Settings,
   ShieldPlus,
   Stethoscope,
+  UserCog,
   Users,
+  UserRoundCheck,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -24,6 +26,8 @@ const adminNavItems = [
   { label: 'Appointments', to: '/admin/appointments', icon: CalendarCheck, end: false },
   { label: 'Doctors', to: '/admin/doctors', icon: Stethoscope, end: false },
   { label: 'Patients', to: '/admin/patients', icon: Users, end: false },
+  { label: 'Staff', to: '/admin/staff', icon: UserCog, end: false },
+  { label: 'Contact Changes', to: '/admin/contact-changes', icon: UserRoundCheck, end: false },
   { label: 'Services & Specialities', to: '/admin/services', icon: BriefcaseMedical, end: false },
   { label: 'Schedules & Availability', to: '/admin/schedules', icon: CalendarClock, end: false },
   { label: 'Website Content', to: '/admin/content', icon: FileEdit, end: false },
@@ -52,12 +56,17 @@ export function AdminLayout() {
     adminApi
       .getMe()
       .then((res) => {
+        // Receptionists must use the front-desk portal, not the admin console.
+        if (res.admin.role === 'receptionist') {
+          navigate('/reception', { replace: true });
+          return;
+        }
         setAdminUser(res.admin);
+        setCheckingAuth(false);
       })
       .catch(() => {
         navigate('/admin/login', { replace: true });
-      })
-      .finally(() => setCheckingAuth(false));
+      });
   }, [navigate]);
 
   function handleLogout() {

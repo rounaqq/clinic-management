@@ -1,15 +1,22 @@
 import { ArrowRight, CalendarCheck } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { useSiteData } from '../../context/useSiteData';
 
 interface CTABannerProps {
   title?: string;
   description?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
 }
 
-export function CTABanner({
-  title = 'Ready to schedule your visit?',
-  description = 'Choose your preferred physician, pick an open time slot, and receive instant confirmation—with zero phone hold times.',
-}: CTABannerProps) {
+export function CTABanner({ title, description, primaryLabel, secondaryLabel }: CTABannerProps) {
+  const { pages } = useSiteData();
+  const copy = pages.ctaBanner;
+  const resolvedTitle = title ?? copy.title;
+  const resolvedDescription = description ?? copy.description;
+  const resolvedPrimary = primaryLabel ?? copy.primaryLabel;
+  const resolvedSecondary = secondaryLabel ?? copy.secondaryLabel;
+
   return (
     <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
       <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-r from-[#051226] via-[#082042] to-[#061833] px-6 py-11 text-white shadow-xl sm:px-12 sm:py-13">
@@ -35,11 +42,11 @@ export function CTABanner({
                 <CalendarCheck className="h-5 w-5" />
               </span>
               <h2 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                {title}
+                {resolvedTitle}
               </h2>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-              {description}
+              {resolvedDescription}
             </p>
           </div>
 
@@ -50,7 +57,7 @@ export function CTABanner({
               className="!rounded-xl !bg-white !text-[#07162c] hover:!bg-slate-100 shadow-sm"
             >
               <CalendarCheck className="h-4 w-4" />
-              Book Appointment
+              {resolvedPrimary}
             </Button>
             <Button
               to="/contact"
@@ -58,7 +65,7 @@ export function CTABanner({
               size="md"
               className="!rounded-xl !border-white/25 !bg-white/5 !text-white hover:!bg-white/15 hover:!text-white"
             >
-              Contact Clinic
+              {resolvedSecondary}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
@@ -67,3 +74,4 @@ export function CTABanner({
     </section>
   );
 }
+

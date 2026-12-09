@@ -4,13 +4,14 @@ import type { Doctor, ServiceCategory } from '../../types/clinic';
 
 interface DoctorAvatarProps {
   doctor: Doctor;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'card';
 }
 
 const sizeMap = {
   sm: 'h-12 w-12 text-sm rounded-xl',
   md: 'h-14 w-14 text-base rounded-xl',
   lg: 'h-20 w-20 text-xl rounded-2xl',
+  card: 'h-20 w-20 text-lg rounded-xl sm:h-24 sm:w-24',
 };
 
 function SpecialtyBadgeIcon({ specialty }: { specialty: ServiceCategory }) {

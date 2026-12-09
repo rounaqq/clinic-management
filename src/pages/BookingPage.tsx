@@ -3,10 +3,21 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
+  CreditCard,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Mail,
+  Phone,
+  Receipt,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
+  UserPlus,
+  XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -14,17 +25,23 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { DoctorAvatar } from '../components/ui/DoctorAvatar';
 import { useSiteData } from '../context/useSiteData';
-import { clinicService } from '../services/clinicService';
-import type { AppointmentConfirmation, PatientDetails, ServiceCategory, TimeSlot } from '../types/clinic';
-
-const STEP_LABELS = [
-  'Speciality & Doctor',
-  'Date',
-  'Time Slot',
-  'Patient Details',
-  'Review',
-  'Confirmation',
-];
+import {
+  clinicService,
+  loadRazorpayCheckout,
+  type PaymentVerifyResult,
+} from '../services/clinicService';
+import { formatInr } from '../utils/currency';
+import { formatDateDdMmYyyy, formatDateTimeDdMmYyyy } from '../utils/date';
+import { isValidIndianMobile } from '../utils/phone';
+import type {
+  AppointmentConfirmation,
+  PatientAccount,
+  PatientDetails,
+  PatientLookupStatus,
+  PaymentSummary,
+  ServiceCategory,
+  TimeSlot,
+} from '../types/clinic';
 
 function formatLocalIsoDate(date: Date): string {
   const year = date.getFullYear();
@@ -39,16 +56,42 @@ function getUpcomingDates(count = 7): Array<{ iso: string; label: string; dayNam
   for (let i = 0; i < count; i += 1) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
     const iso = formatLocalIsoDate(d);
-    const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
-    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const dayName = d.toLocaleDateString('en-IN', { weekday: 'short' });
+    const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
     result.push({ iso, label, dayName });
   }
   return result;
 }
 
+function formatPaymentMethod(method: string | null | undefined): string {
+  if (!method) return '—';
+  switch (method.toLowerCase()) {
+    case 'upi':
+      return 'UPI';
+    case 'card':
+      return 'Debit / Credit Card';
+    case 'netbanking':
+      return 'Net Banking';
+    case 'wallet':
+      return 'Wallet';
+    case 'simulated':
+      return 'Simulated (Test Mode)';
+    default:
+      return method;
+  }
+}
+
+function paymentStatusTone(status: PaymentSummary['status']): 'emerald' | 'amber' | 'slate' {
+  if (status === 'Paid') return 'emerald';
+  if (status === 'Pending') return 'amber';
+  return 'slate';
+}
+
 export function BookingPage() {
   const [searchParams] = useSearchParams();
-  const { doctors, services } = useSiteData();
+  const { doctors, services, pages } = useSiteData();
+  const bookingCopy = pages.booking;
+  const stepLabels = bookingCopy.stepLabels;
 
   const initialDoctorId = searchParams.get('doctor') ?? '';
   const initialServiceId = searchParams.get('service') ?? '';
@@ -85,11 +128,29 @@ export function BookingPage() {
 
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [bookingError, setBookingError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [paymentStage, setPaymentStage] = useState<
+    'idle' | 'creating' | 'awaiting' | 'verifying' | 'error'
+  >('idle');
+  const [paymentError, setPaymentError] = useState('');
   const [confirmation, setConfirmation] = useState<AppointmentConfirmation | null>(null);
   const [availableSlots, setAvailableSlots] = useState<TimeSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState('');
+
+  // Returning-patient recognition & identity verification
+  const [lookup, setLookup] = useState<{
+    status: 'idle' | 'checking' | PatientLookupStatus;
+    matchedVia?: 'email' | 'phone' | 'both';
+  }>({ status: 'idle' });
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [demoCode, setDemoCode] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verifiedPatient, setVerifiedPatient] = useState<PatientAccount | null>(null);
+  const [verifiedToken, setVerifiedToken] = useState<string | null>(null);
+  const [sessionRestoring, setSessionRestoring] = useState(false);
 
   const filteredDoctors = useMemo(() => {
     if (selectedSpecialty === 'All') return doctors;
@@ -137,6 +198,150 @@ export function BookingPage() {
     };
   }, [selectedDoctorId, selectedDate, doctors, matchedService?.durationMinutes]);
 
+  // Restore a persistent patient session from the database (works across page reloads).
+  useEffect(() => {
+    const token = clinicService.getStoredPatientToken();
+    if (!token) return;
+    let active = true;
+    setSessionRestoring(true);
+    clinicService
+      .getPatientAccount(token)
+      .then((account) => {
+        if (!active) return;
+        setVerifiedPatient(account);
+        setVerifiedToken(token);
+        setPatient((prev) => ({
+          ...prev,
+          fullName: account.fullName,
+          email: account.email,
+          phone: account.phone,
+          dateOfBirth: account.dateOfBirth,
+          isNewPatient: false,
+        }));
+      })
+      .catch(() => {
+        clinicService.clearPatientSession();
+      })
+      .finally(() => {
+        if (active) setSessionRestoring(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Detect whether the entered email/phone already maps to a patient (no PII returned).
+  useEffect(() => {
+    if (verifiedPatient) return;
+    const email = patient.email.trim();
+    const phone = patient.phone.trim();
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const phoneOk = isValidIndianMobile(phone);
+
+    if (!emailOk && !phoneOk) {
+      setLookup({ status: 'idle' });
+      return;
+    }
+
+    let active = true;
+    setLookup({ status: 'checking' });
+    const timer = setTimeout(() => {
+      clinicService
+        .lookupPatient({ email: emailOk ? email : undefined, phone: phoneOk ? phone : undefined })
+        .then((result) => {
+          if (active) setLookup({ status: result.status, matchedVia: result.matchedVia });
+        })
+        .catch(() => {
+          if (active) setLookup({ status: 'idle' });
+        });
+    }, 600);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [patient.email, patient.phone, verifiedPatient]);
+
+  // Reset the OTP challenge whenever the match result changes.
+  useEffect(() => {
+    if (lookup.status !== 'found') {
+      setOtpRequested(false);
+      setOtpCode('');
+      setDemoCode('');
+      setOtpError('');
+    }
+  }, [lookup.status]);
+
+  async function handleRequestOtp() {
+    setOtpLoading(true);
+    setOtpError('');
+    try {
+      const { demoCode: code } = await clinicService.requestPatientOtp({
+        email: patient.email.trim() || undefined,
+        phone: patient.phone.trim() || undefined,
+      });
+      setDemoCode(code);
+      setOtpRequested(true);
+      setOtpCode('');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Unable to send a verification code.');
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setOtpError('Enter the 6-digit code shown above.');
+      return;
+    }
+    setVerifying(true);
+    setOtpError('');
+    try {
+      const { patient: account, token } = await clinicService.verifyPatientOtp({
+        email: patient.email.trim() || undefined,
+        phone: patient.phone.trim() || undefined,
+        code: otpCode.trim(),
+      });
+      setVerifiedPatient(account);
+      setVerifiedToken(token);
+      setPatient((prev) => ({
+        ...prev,
+        fullName: account.fullName,
+        email: account.email,
+        phone: account.phone,
+        dateOfBirth: account.dateOfBirth,
+        isNewPatient: false,
+      }));
+      setOtpRequested(false);
+      setOtpCode('');
+      setDemoCode('');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  function handleForgetPatient() {
+    clinicService.clearPatientSession();
+    setVerifiedPatient(null);
+    setVerifiedToken(null);
+    setLookup({ status: 'idle' });
+    setOtpRequested(false);
+    setOtpCode('');
+    setDemoCode('');
+    setOtpError('');
+    setPatient((prev) => ({
+      ...prev,
+      fullName: '',
+      email: '',
+      phone: '',
+      dateOfBirth: '',
+      isNewPatient: true,
+    }));
+  }
+
   function validatePatientDetails(): boolean {
     const errors: Record<string, string> = {};
     if (!patient.fullName.trim() || patient.fullName.trim().length < 2) {
@@ -145,8 +350,8 @@ export function BookingPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patient.email.trim())) {
       errors.email = 'Please enter a valid email address.';
     }
-    if (!/^[+\d()\s-]{7,}$/.test(patient.phone.trim())) {
-      errors.phone = 'Please enter a valid phone number.';
+    if (!isValidIndianMobile(patient.phone.trim())) {
+      errors.phone = 'Please enter a valid 10-digit Indian mobile number (with +91).';
     }
     if (!patient.dateOfBirth) {
       errors.dateOfBirth = 'Please select a date of birth.';
@@ -155,25 +360,122 @@ export function BookingPage() {
     return Object.keys(errors).length === 0;
   }
 
-  async function handleConfirmBooking() {
+  function applyVerifiedPayment(result: PaymentVerifyResult): void {
+    if (result.appointmentCreated && result.confirmation) {
+      setConfirmation(result.confirmation);
+      setPaymentStage('idle');
+      setPaymentError('');
+      setStep(6);
+      return;
+    }
+    // Payment was captured but the appointment could not be auto-created
+    // (e.g. the reservation expired). Surface the gateway message for follow-up.
+    setPaymentStage('error');
+    setPaymentError(
+      result.message ||
+        'Your payment was received but the slot could not be confirmed. Our team will contact you shortly.',
+    );
+  }
+
+  async function handlePayAndConfirm() {
     if (!selectedDoctorId || !selectedDate || !selectedTimeSlot) return;
-    setSubmitting(true);
     setBookingError('');
+    setPaymentError('');
+
+    // 1. Create the order (and hold the slot) on the backend.
+    setPaymentStage('creating');
+    let order: Awaited<ReturnType<typeof clinicService.createPaymentOrder>>;
     try {
-      const result = await clinicService.createSimulatedBooking({
+      order = await clinicService.createPaymentOrder({
         doctorId: selectedDoctorId,
         serviceId: matchedService?.id,
         date: selectedDate,
         timeSlot: selectedTimeSlot,
         patient,
+        patientToken: verifiedToken ?? undefined,
       });
-      setConfirmation(result);
-      setStep(6);
     } catch (err) {
-      setBookingError(err instanceof Error ? err.message : 'Unable to confirm appointment.');
-    } finally {
-      setSubmitting(false);
+      const code = (err as Error & { code?: string }).code;
+      if (code === 'VERIFICATION_REQUIRED' || code === 'IDENTITY_CONFLICT') {
+        setBookingError(err instanceof Error ? err.message : 'Please verify your details.');
+        setStep(4);
+        setPaymentStage('idle');
+        return;
+      }
+      setPaymentStage('error');
+      setPaymentError(err instanceof Error ? err.message : 'Unable to start the payment.');
+      return;
     }
+
+    // 2a. Simulated mode (no Razorpay keys configured on the server).
+    if (order.simulated || !order.keyId) {
+      setPaymentStage('verifying');
+      try {
+        const result = await clinicService.verifyPayment({
+          orderId: order.orderId,
+          simulated: true,
+        });
+        applyVerifiedPayment(result);
+      } catch (err) {
+        setPaymentStage('error');
+        setPaymentError(err instanceof Error ? err.message : 'Payment verification failed.');
+      }
+      return;
+    }
+
+    // 2b. Live Razorpay Checkout (UPI, cards, net banking, wallets per the account settings).
+    setPaymentStage('awaiting');
+    const RazorpayCheckout = await loadRazorpayCheckout();
+    if (!RazorpayCheckout) {
+      await clinicService.cancelPaymentOrder(order.orderId, 'checkout_unavailable');
+      setPaymentStage('error');
+      setPaymentError(
+        'Unable to load the payment gateway. Please check your connection and try again.',
+      );
+      return;
+    }
+
+    const checkout = new RazorpayCheckout({
+      key: order.keyId,
+      amount: order.amountPaise,
+      currency: order.currency,
+      name: 'CareNest Clinic',
+      description: `${selectedDoctor?.name ?? 'Consultation'} • ${formatDateDdMmYyyy(
+        selectedDate,
+      )} ${selectedTimeSlot}`,
+      order_id: order.orderId,
+      prefill: {
+        name: patient.fullName,
+        email: patient.email,
+        contact: patient.phone,
+      },
+      notes: { reference: 'CareNest Appointment' },
+      theme: { color: '#07162c' },
+      handler: (response) => {
+        void (async () => {
+          setPaymentStage('verifying');
+          try {
+            const result = await clinicService.verifyPayment({
+              orderId: order.orderId,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            applyVerifiedPayment(result);
+          } catch (err) {
+            setPaymentStage('error');
+            setPaymentError(err instanceof Error ? err.message : 'Payment verification failed.');
+          }
+        })();
+      },
+      modal: {
+        ondismiss: () => {
+          void clinicService.cancelPaymentOrder(order.orderId, 'checkout_dismissed');
+          setPaymentStage('error');
+          setPaymentError('Payment was cancelled. You can retry whenever you are ready.');
+        },
+      },
+    });
+    checkout.open();
   }
 
   function resetFlow() {
@@ -182,15 +484,43 @@ export function BookingPage() {
     setSelectedTimeSlot('');
     setConfirmation(null);
     setFormErrors({});
-    setPatient({
-      fullName: '',
-      email: '',
-      phone: '',
-      dateOfBirth: '',
-      visitReason: '',
-      isNewPatient: true,
-    });
+    setBookingError('');
+    setPaymentStage('idle');
+    setPaymentError('');
+    setPatient(
+      verifiedPatient
+        ? {
+            fullName: verifiedPatient.fullName,
+            email: verifiedPatient.email,
+            phone: verifiedPatient.phone,
+            dateOfBirth: verifiedPatient.dateOfBirth,
+            visitReason: '',
+            isNewPatient: false,
+          }
+        : {
+            fullName: '',
+            email: '',
+            phone: '',
+            dateOfBirth: '',
+            visitReason: '',
+            isNewPatient: true,
+          },
+    );
   }
+
+  const paymentProcessing =
+    paymentStage === 'creating' || paymentStage === 'awaiting' || paymentStage === 'verifying';
+
+  const payButtonLabel =
+    paymentStage === 'creating'
+      ? 'Preparing secure payment...'
+      : paymentStage === 'awaiting'
+        ? 'Awaiting payment...'
+        : paymentStage === 'verifying'
+          ? 'Verifying payment...'
+          : paymentStage === 'error'
+            ? 'Retry Payment'
+            : 'Pay & Confirm Appointment';
 
   return (
     <div className="animate-fade-in-up bg-slate-50/70 pb-20">
@@ -199,45 +529,120 @@ export function BookingPage() {
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-semibold text-sky-200 backdrop-blur-md">
-              Online Appointment Booking (Demo Data)
+              {bookingCopy.badge}
             </span>
-            <span className="text-xs font-medium text-slate-300">
-              Demo Prototype — Do not enter real patient health data
-            </span>
+            <span className="text-xs font-medium text-slate-300">{bookingCopy.disclaimer}</span>
           </div>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            Book an Appointment
+            {bookingCopy.heading}
           </h1>
-          <p className="mt-2 text-sm text-slate-300 sm:text-base">
-            Complete the steps below to select your specialist, pick an open slot, and confirm your
-            appointment in the CareNest system.
-          </p>
+          <p className="mt-2 text-sm text-slate-300 sm:text-base">{bookingCopy.description}</p>
 
-          {/* Progress Bar */}
-          <ol className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-6">
-            {STEP_LABELS.map((label, index) => {
+          {/* Progress Roadmap — Desktop: all six steps horizontal with labels */}
+          <ol
+            className="mt-8 hidden items-start sm:flex"
+            aria-label="Appointment booking progress"
+          >
+            {stepLabels.map((label, index) => {
               const stepNum = index + 1;
               const isCompleted = step > stepNum;
               const isCurrent = step === stepNum;
+              const isLast = stepNum === stepLabels.length;
+              const leftLine =
+                index === 0
+                  ? 'border-transparent'
+                  : isCompleted || isCurrent
+                    ? 'border-sky-400/60'
+                    : 'border-white/15';
+              const rightLine = isLast
+                ? 'border-transparent'
+                : isCompleted
+                  ? 'border-sky-400/60'
+                  : 'border-white/15';
               return (
-                <li
-                  key={label}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                    isCurrent
-                      ? 'border-sky-400 bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-sm'
-                      : isCompleted
-                        ? 'border-sky-400/30 bg-white/15 text-sky-200'
-                        : 'border-white/10 bg-white/5 text-slate-400'
-                  }`}
-                >
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-[11px]">
-                    {isCompleted ? '✓' : stepNum}
+                <li key={label} className="flex flex-1 flex-col items-center">
+                  <div className="flex w-full items-center">
+                    <span
+                      className={`h-0 flex-1 border-t-2 border-dotted transition-colors duration-300 ${leftLine}`}
+                    />
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold transition-all duration-300 ${
+                        isCompleted
+                          ? 'border-sky-400 bg-sky-500 text-white'
+                          : isCurrent
+                            ? 'scale-110 border-sky-300 bg-blue-600 text-white ring-4 ring-sky-400/25'
+                            : 'border-white/20 bg-white/5 text-slate-400'
+                      }`}
+                    >
+                      {isCompleted ? <Check className="h-4 w-4" strokeWidth={3} /> : stepNum}
+                    </span>
+                    <span
+                      className={`h-0 flex-1 border-t-2 border-dotted transition-colors duration-300 ${rightLine}`}
+                    />
+                  </div>
+                  <span
+                    className={`mt-3 w-full px-1 text-center text-[11px] font-semibold leading-snug transition-colors duration-300 ${
+                      isCurrent ? 'text-white' : isCompleted ? 'text-sky-200' : 'text-slate-400'
+                    }`}
+                  >
+                    {label}
                   </span>
-                  <span className="truncate">{label}</span>
                 </li>
               );
             })}
           </ol>
+
+          {/* Progress Roadmap — Mobile: compact dotted stepper with current title & step count */}
+          <div className="mt-8 sm:hidden" aria-label="Appointment booking progress">
+            <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4 backdrop-blur-md">
+              <ol className="flex items-center">
+                {stepLabels.map((label, index) => {
+                  const stepNum = index + 1;
+                  const isCompleted = step > stepNum;
+                  const isCurrent = step === stepNum;
+                  const isLast = stepNum === stepLabels.length;
+                  const leftLine =
+                    index === 0
+                      ? 'border-transparent'
+                      : isCompleted || isCurrent
+                        ? 'border-sky-400/60'
+                        : 'border-white/15';
+                  const rightLine = isLast
+                    ? 'border-transparent'
+                    : isCompleted
+                      ? 'border-sky-400/60'
+                      : 'border-white/15';
+                  return (
+                    <li key={label} className="flex flex-1 items-center">
+                      <span
+                        className={`h-0 flex-1 border-t-2 border-dotted transition-colors duration-300 ${leftLine}`}
+                      />
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold transition-all duration-300 ${
+                          isCompleted
+                            ? 'border-sky-400 bg-sky-500 text-white'
+                            : isCurrent
+                              ? 'scale-110 border-sky-300 bg-blue-600 text-white ring-4 ring-sky-400/25'
+                              : 'border-white/20 bg-white/5 text-slate-400'
+                        }`}
+                      >
+                        {isCompleted ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : stepNum}
+                      </span>
+                      <span
+                        className={`h-0 flex-1 border-t-2 border-dotted transition-colors duration-300 ${rightLine}`}
+                      />
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-white/10 pt-3">
+                <p className="text-sm font-bold leading-snug text-white">{stepLabels[step - 1]}</p>
+                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                  Step {step} of {stepLabels.length}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -322,7 +727,7 @@ export function BookingPage() {
                             {doc.specialty}
                           </span>
                           <span className="text-sm font-bold text-clinic-primary">
-                            ${doc.consultationFee}
+                            {formatInr(doc.consultationFee)}
                           </span>
                         </div>
                         <p className="mt-0.5 font-display text-base font-bold text-slate-900">
@@ -354,7 +759,7 @@ export function BookingPage() {
                               : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
                           }`}
                         >
-                          {srv.name} (${srv.price})
+                          {srv.name} ({formatInr(srv.price)})
                         </button>
                       );
                     })}
@@ -525,28 +930,12 @@ export function BookingPage() {
                   Step 4: Enter Patient Details (Demo)
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Use sample/placeholder details. No real patient information is stored in Phase 1.
+                  Enter your email or phone first — we&apos;ll check whether you&apos;ve visited
+                  CareNest before.
                 </p>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="pt-name" className="block text-sm font-semibold text-slate-800">
-                    Full Name *
-                  </label>
-                  <input
-                    id="pt-name"
-                    type="text"
-                    value={patient.fullName}
-                    onChange={(e) => setPatient({ ...patient, fullName: e.target.value })}
-                    placeholder="Jordan Taylor"
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
-                  />
-                  {formErrors.fullName && (
-                    <p className="mt-1 text-xs font-medium text-red-600">{formErrors.fullName}</p>
-                  )}
-                </div>
-
                 <div>
                   <label htmlFor="pt-email" className="block text-sm font-semibold text-slate-800">
                     Email Address *
@@ -556,7 +945,7 @@ export function BookingPage() {
                     type="email"
                     value={patient.email}
                     onChange={(e) => setPatient({ ...patient, email: e.target.value })}
-                    placeholder="jordan@example.com"
+                    placeholder="aariz@example.com"
                     className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
                   />
                   {formErrors.email && (
@@ -573,11 +962,193 @@ export function BookingPage() {
                     type="tel"
                     value={patient.phone}
                     onChange={(e) => setPatient({ ...patient, phone: e.target.value })}
-                    placeholder="(555) 123-4567"
+                    placeholder="+91 98765 43210"
                     className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
                   />
                   {formErrors.phone && (
                     <p className="mt-1 text-xs font-medium text-red-600">{formErrors.phone}</p>
+                  )}
+                </div>
+
+                {/* Returning-patient recognition panel (spans both columns) */}
+                {(sessionRestoring || lookup.status !== 'idle') && (
+                  <div className="sm:col-span-2">
+                    {sessionRestoring ? (
+                      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                        Restoring your saved CareNest session...
+                      </div>
+                    ) : verifiedPatient ? (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5">
+                        <div className="flex items-start gap-3">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                            <UserCheck className="h-5 w-5" />
+                          </span>
+                          <div className="flex-1">
+                            <p className="font-display text-sm font-bold text-emerald-900">
+                              Welcome back, {verifiedPatient.fullName.split(' ')[0]}!
+                            </p>
+                            <p className="mt-0.5 text-xs text-emerald-800">
+                              We recognised your CareNest profile and filled in your saved details
+                              below. You can update them if anything has changed.
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-emerald-900/90">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Mail className="h-3.5 w-3.5" /> {verifiedPatient.email}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <Phone className="h-3.5 w-3.5" /> {verifiedPatient.phone}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleForgetPatient}
+                              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 underline decoration-emerald-400 underline-offset-2 hover:text-emerald-900"
+                            >
+                              <LogOut className="h-3.5 w-3.5" /> Not you? Use different details
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : lookup.status === 'checking' ? (
+                      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                        Checking for an existing CareNest profile...
+                      </div>
+                    ) : lookup.status === 'found' ? (
+                      <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
+                        <div className="flex items-start gap-3">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                            {otpRequested ? (
+                              <KeyRound className="h-5 w-5" />
+                            ) : (
+                              <ShieldCheck className="h-5 w-5" />
+                            )}
+                          </span>
+                          <div className="flex-1">
+                            {otpRequested ? (
+                              <>
+                                <p className="font-display text-sm font-bold text-clinic-primary">
+                                  Enter your one-time verification code
+                                </p>
+                                <p className="mt-0.5 text-xs text-blue-900/80">
+                                  We sent a 6-digit code to your registered{' '}
+                                  {lookup.matchedVia === 'phone' ? 'phone number' : 'email address'}.
+                                  Enter it below to continue.
+                                </p>
+                                <div className="mt-2 inline-flex items-center gap-2 rounded-lg border border-dashed border-blue-400 bg-white px-3 py-1.5">
+                                  <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-500">
+                                    Demo code
+                                  </span>
+                                  <span className="font-mono text-sm font-bold text-clinic-primary">
+                                    {demoCode}
+                                  </span>
+                                </div>
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                  <input
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    value={otpCode}
+                                    onChange={(e) =>
+                                      setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                    }
+                                    placeholder="123456"
+                                    aria-label="One-time verification code"
+                                    className="w-36 rounded-xl border border-slate-300 px-3 py-2 text-center font-mono text-base tracking-[0.3em] focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={handleVerifyOtp}
+                                    disabled={verifying}
+                                  >
+                                    {verifying ? (
+                                      <>
+                                        <Loader2 className="h-4 w-4 animate-spin" /> Verifying...
+                                      </>
+                                    ) : (
+                                      'Verify & Continue'
+                                    )}
+                                  </Button>
+                                  <button
+                                    type="button"
+                                    onClick={handleRequestOtp}
+                                    disabled={otpLoading}
+                                    className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-50"
+                                  >
+                                    Resend code
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <p className="font-display text-sm font-bold text-clinic-primary">
+                                  We found an existing CareNest profile
+                                </p>
+                                <p className="mt-0.5 text-xs text-blue-900/80">
+                                  For your security, verify your identity with a one-time code before
+                                  we load your personal details.
+                                </p>
+                                <div className="mt-3">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={handleRequestOtp}
+                                    disabled={otpLoading}
+                                  >
+                                    {otpLoading ? (
+                                      <>
+                                        <Loader2 className="h-4 w-4 animate-spin" /> Sending...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <KeyRound className="h-4 w-4" /> Verify with OTP
+                                      </>
+                                    )}
+                                  </Button>
+                                </div>
+                              </>
+                            )}
+                            {otpError && (
+                              <p className="mt-2 text-xs font-medium text-red-600">{otpError}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ) : lookup.status === 'conflict' ? (
+                      <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                        <span>
+                          This email and phone number belong to two different CareNest profiles.
+                          Please use matching details or contact the clinic for help.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        <UserPlus className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                        <span>
+                          No existing profile found for these details — you&apos;ll be registered as
+                          a new patient.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="pt-name" className="block text-sm font-semibold text-slate-800">
+                    Full Name *
+                  </label>
+                  <input
+                    id="pt-name"
+                    type="text"
+                    value={patient.fullName}
+                    onChange={(e) => setPatient({ ...patient, fullName: e.target.value })}
+                    placeholder="Aariz Khan"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
+                  />
+                  {formErrors.fullName && (
+                    <p className="mt-1 text-xs font-medium text-red-600">{formErrors.fullName}</p>
                   )}
                 </div>
 
@@ -598,35 +1169,37 @@ export function BookingPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block text-sm font-semibold text-slate-800">
-                  Patient Visit Type
-                </span>
-                <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
-                  <button
-                    type="button"
-                    onClick={() => setPatient({ ...patient, isNewPatient: true })}
-                    className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
-                      patient.isNewPatient
-                        ? 'border-clinic-primary bg-blue-50/80 text-clinic-primary ring-2 ring-blue-600/20'
-                        : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300'
-                    }`}
-                  >
-                    New Patient
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPatient({ ...patient, isNewPatient: false })}
-                    className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
-                      !patient.isNewPatient
-                        ? 'border-clinic-primary bg-blue-50/80 text-clinic-primary ring-2 ring-blue-600/20'
-                        : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300'
-                    }`}
-                  >
-                    Returning Patient
-                  </button>
+              {!verifiedPatient && (
+                <div>
+                  <span className="block text-sm font-semibold text-slate-800">
+                    Patient Visit Type
+                  </span>
+                  <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
+                    <button
+                      type="button"
+                      onClick={() => setPatient({ ...patient, isNewPatient: true })}
+                      className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                        patient.isNewPatient
+                          ? 'border-clinic-primary bg-blue-50/80 text-clinic-primary ring-2 ring-blue-600/20'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300'
+                      }`}
+                    >
+                      New Patient
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPatient({ ...patient, isNewPatient: false })}
+                      className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                        !patient.isNewPatient
+                          ? 'border-clinic-primary bg-blue-50/80 text-clinic-primary ring-2 ring-blue-600/20'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300'
+                      }`}
+                    >
+                      Returning Patient
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label htmlFor="pt-reason" className="block text-sm font-semibold text-slate-800">
@@ -641,6 +1214,13 @@ export function BookingPage() {
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
                 />
               </div>
+
+              {lookup.status === 'conflict' && (
+                <p className="text-xs font-medium text-red-600">
+                  Please adjust your email or phone so both belong to the same profile before
+                  continuing.
+                </p>
+              )}
 
               <div className="flex items-center justify-between border-t border-slate-100 pt-5">
                 <Button variant="outline" onClick={() => setStep(3)}>
@@ -691,14 +1271,14 @@ export function BookingPage() {
                   <div className="space-y-1 text-sm text-slate-700">
                     <p className="inline-flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-blue-600" />
-                      Date: <strong>{selectedDate}</strong>
+                      Date: <strong>{formatDateDdMmYyyy(selectedDate)}</strong>
                     </p>
                     <p className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-blue-600" />
                       Time: <strong>{selectedTimeSlot}</strong>
                     </p>
                     <p>
-                      Consultation Fee: <strong>${selectedDoctor.consultationFee}</strong>
+                      Consultation Fee: <strong>{formatInr(selectedDoctor.consultationFee)}</strong>
                     </p>
                   </div>
                 </div>
@@ -717,7 +1297,7 @@ export function BookingPage() {
                     </p>
                     <p>Email: {patient.email}</p>
                     <p>Phone: {patient.phone}</p>
-                    <p>Date of Birth: {patient.dateOfBirth}</p>
+                    <p>Date of Birth: {formatDateDdMmYyyy(patient.dateOfBirth)}</p>
                     {patient.visitReason && <p>Notes: {patient.visitReason}</p>}
                   </div>
                 </div>
@@ -729,22 +1309,95 @@ export function BookingPage() {
                 </div>
               )}
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                <span>
-                  Demo Prototype Notice: Confirming saves this demo booking to the CareNest
-                  database and displays it in the Admin Portal. Please use fictional details only.
-                </span>
+              {/* Payment */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-clinic-primary/5 text-clinic-primary">
+                      <CreditCard className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="font-display text-sm font-bold text-clinic-primary">
+                        Secure Online Payment
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Pay the consultation fee to confirm your appointment.
+                      </p>
+                      <p className="mt-1 text-[11px] font-medium text-slate-500">
+                        UPI • Debit Card • Credit Card • Net Banking
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-left sm:text-right">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Amount Payable
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-clinic-primary">
+                      {formatInr(selectedDoctor.consultationFee)}
+                    </p>
+                  </div>
+                </div>
+
+                {paymentStage !== 'idle' && paymentStage !== 'error' && (
+                  <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" />
+                    <span>
+                      {paymentStage === 'creating' && 'Creating a secure payment order...'}
+                      {paymentStage === 'awaiting' && 'Waiting for you to complete the payment...'}
+                      {paymentStage === 'verifying' &&
+                        'Verifying your payment with the gateway...'}
+                    </span>
+                  </div>
+                )}
+
+                {paymentStage === 'error' && paymentError && (
+                  <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                    <div>
+                      <p className="font-semibold">Payment not completed</p>
+                      <p className="mt-0.5 text-red-700">{paymentError}</p>
+                      <p className="mt-1 text-xs text-red-700/80">
+                        Your slot is held for a short time — you can safely retry below.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                  <span>
+                    Payments are processed by Razorpay. Your card details are never stored by
+                    CareNest, and no health information is shared with the payment gateway.
+                  </span>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-100 pt-5">
-                <Button variant="outline" onClick={() => setStep(4)}>
+              <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep(4)}
+                  disabled={paymentProcessing}
+                >
                   <ArrowLeft className="h-4 w-4" />
                   Edit Details
                 </Button>
-                <Button onClick={handleConfirmBooking} disabled={submitting} size="lg">
-                  {submitting ? 'Confirming...' : 'Confirm Appointment'}
-                  <CheckCircle2 className="h-4 w-4" />
+                <Button onClick={handlePayAndConfirm} disabled={paymentProcessing} size="lg">
+                  {paymentProcessing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {payButtonLabel}
+                    </>
+                  ) : paymentStage === 'error' ? (
+                    <>
+                      <RefreshCw className="h-4 w-4" />
+                      {payButtonLabel}
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-4 w-4" />
+                      {payButtonLabel}
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -758,10 +1411,13 @@ export function BookingPage() {
               </div>
 
               <div>
-                <Badge tone="emerald">{confirmation.status}</Badge>
+                <Badge tone="emerald">Paid &amp; Confirmed</Badge>
                 <h2 className="mt-3 font-display text-2xl font-extrabold text-clinic-primary sm:text-3xl">
                   Appointment Confirmed
                 </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  Your payment was received and your appointment is confirmed.
+                </p>
                 <p className="mt-2 text-sm text-slate-600">
                   Booking Reference ID:{' '}
                   <strong className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-clinic-primary">
@@ -782,7 +1438,13 @@ export function BookingPage() {
                 <div className="flex justify-between border-b border-slate-200 py-3">
                   <span className="text-slate-500">Date &amp; Time</span>
                   <strong className="text-slate-900">
-                    {confirmation.date} at {confirmation.timeSlot}
+                    {formatDateDdMmYyyy(confirmation.date)} at {confirmation.timeSlot}
+                  </strong>
+                </div>
+                <div className="flex justify-between border-b border-slate-200 py-3">
+                  <span className="text-slate-500">Consultation Fee</span>
+                  <strong className="text-slate-900">
+                    {formatInr(confirmation.doctor.consultationFee)}
                   </strong>
                 </div>
                 <div className="flex justify-between pt-3">
@@ -790,6 +1452,49 @@ export function BookingPage() {
                   <strong className="text-slate-900">{confirmation.patient.fullName}</strong>
                 </div>
               </div>
+
+              {confirmation.payment && (
+                <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-left text-sm text-slate-700">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                    <span className="inline-flex items-center gap-2 font-display text-sm font-bold text-clinic-primary">
+                      <Receipt className="h-4 w-4" /> Payment Receipt
+                    </span>
+                    <Badge tone={paymentStatusTone(confirmation.payment.status)}>
+                      {confirmation.payment.status}
+                    </Badge>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-200 py-3">
+                    <span className="text-slate-500">Amount Paid</span>
+                    <strong className="text-slate-900">
+                      {formatInr(confirmation.payment.amount)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-200 py-3">
+                    <span className="text-slate-500">Payment Method</span>
+                    <strong className="text-slate-900">
+                      {formatPaymentMethod(confirmation.payment.method)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-200 py-3">
+                    <span className="text-slate-500">Payment ID</span>
+                    <strong className="break-all font-mono text-xs text-slate-900">
+                      {confirmation.payment.paymentId ?? '—'}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-200 py-3">
+                    <span className="text-slate-500">Transaction Date</span>
+                    <strong className="text-slate-900">
+                      {formatDateTimeDdMmYyyy(confirmation.payment.transactionDate)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between pt-3">
+                    <span className="text-slate-500">Order ID</span>
+                    <strong className="break-all font-mono text-xs text-slate-900">
+                      {confirmation.payment.orderId}
+                    </strong>
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <Button onClick={resetFlow} variant="outline">

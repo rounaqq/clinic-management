@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { db } from '../db/database.js';
-import { type AuthenticatedRequest, requireAdmin, signAdminToken } from '../middleware/auth.js';
+import { type AuthenticatedRequest, requireStaff, signAdminToken } from '../middleware/auth.js';
 import { isValidEmail } from '../utils/validation.js';
 
 export const authRouter = Router();
@@ -12,6 +12,7 @@ interface AdminUserRow {
   email: string;
   password_hash: string;
   role: string;
+  active: number | boolean;
 }
 
 authRouter.post('/login', async (req, res) => {
@@ -23,7 +24,7 @@ authRouter.post('/login', async (req, res) => {
   }
 
   const user = await db.queryOne<AdminUserRow>(
-    'SELECT id, name, email, password_hash, role FROM admin_users WHERE email = $1',
+    'SELECT id, name, email, password_hash, role, active FROM admin_users WHERE email = $1',
     [email.trim().toLowerCase()],
   );
 
@@ -35,6 +36,12 @@ authRouter.post('/login', async (req, res) => {
   const valid = await bcrypt.compare(password, user.password_hash);
   if (!valid) {
     res.status(401).json({ error: 'Invalid email or password.' });
+    return;
+  }
+
+  const isActive = typeof user.active === 'boolean' ? user.active : Number(user.active) === 1;
+  if (!isActive) {
+    res.status(403).json({ error: 'This account has been deactivated. Contact an administrator.' });
     return;
   }
 
@@ -56,11 +63,11 @@ authRouter.post('/login', async (req, res) => {
   });
 });
 
-authRouter.get('/me', requireAdmin, (req: AuthenticatedRequest, res) => {
+authRouter.get('/me', requireStaff, (req: AuthenticatedRequest, res) => {
   res.json({ admin: req.admin });
 });
 
-authRouter.put('/password', requireAdmin, async (req: AuthenticatedRequest, res) => {
+authRouter.put('/password', requireStaff, async (req: AuthenticatedRequest, res) => {
   const { currentPassword, newPassword } = req.body as {
     currentPassword?: string;
     newPassword?: string;

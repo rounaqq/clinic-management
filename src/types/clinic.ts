@@ -175,17 +175,61 @@ export interface AppointmentRequest {
   date: string; // YYYY-MM-DD
   timeSlot: string;
   patient: PatientDetails;
+  /** Persistent patient session token (present for verified returning patients). */
+  patientToken?: string;
+}
+
+export interface PatientAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+  isNewPatient: boolean;
+}
+
+export type PatientLookupStatus = 'new' | 'found' | 'conflict';
+
+export interface PatientLookupResult {
+  status: PatientLookupStatus;
+  matchedVia?: 'email' | 'phone' | 'both';
+}
+
+export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+
+export interface PaymentSummary {
+  orderId: string;
+  paymentId: string | null;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  method: string | null;
+  transactionDate: string | null;
+  errorReason: string | null;
+}
+
+export interface PaymentOrder {
+  orderId: string;
+  amount: number;
+  amountPaise: number;
+  currency: string;
+  keyId: string | null;
+  simulated: boolean;
+  reservationExpiresAt: string;
+  doctorName: string;
+  patientName: string;
 }
 
 export interface AppointmentConfirmation {
   referenceId: string;
-  status: 'Confirmed (Simulated)';
+  status: string;
   createdAt: string;
   doctor: Doctor;
   service?: Service;
   date: string;
   timeSlot: string;
   patient: PatientDetails;
+  payment?: PaymentSummary;
 }
 
 export interface ContactMessage {

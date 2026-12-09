@@ -74,6 +74,25 @@ CREATE TABLE IF NOT EXISTS patients (
   phone TEXT NOT NULL,
   date_of_birth TEXT NOT NULL,
   is_new_patient BOOLEAN NOT NULL DEFAULT TRUE,
+  email_normalized TEXT NOT NULL DEFAULT '',
+  phone_normalized TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Normalised identity columns are unique so duplicate patient records cannot be created
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_email_norm
+  ON patients (email_normalized) WHERE email_normalized <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone_norm
+  ON patients (phone_normalized) WHERE phone_normalized <> '';
+
+-- Single-use OTP challenges for returning-patient identity verification
+CREATE TABLE IF NOT EXISTS patient_verifications (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed BOOLEAN NOT NULL DEFAULT FALSE,
+  expires_at TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -89,6 +108,10 @@ CREATE TABLE IF NOT EXISTS appointments (
   status TEXT NOT NULL DEFAULT 'Confirmed' CHECK (status IN ('Confirmed', 'Completed', 'Cancelled')),
   duration_minutes INTEGER NOT NULL DEFAULT 30,
   consultation_fee NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  booking_source TEXT NOT NULL DEFAULT 'Online' CHECK (booking_source IN ('Online', 'Walk-in')),
+  queue_status TEXT NOT NULL DEFAULT 'Not-arrived' CHECK (queue_status IN ('Not-arrived', 'Waiting', 'In-consultation', 'Done')),
+  created_by_staff TEXT,
+  checked_in_at TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -102,7 +125,8 @@ CREATE TABLE IF NOT EXISTS admin_users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'admin',
+  role TEXT NOT NULL DEFAULT 'admin', -- 'admin' | 'receptionist'
+  active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -124,4 +148,104 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   status TEXT NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Reviewed', 'Resolved')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Temporary holds on a doctor's slot while a Razorpay payment is in progress
+CREATE TABLE IF NOT EXISTS slot_reservations (
+  id TEXT PRIMARY KEY,
+  doctor_id TEXT NOT NULL,
+  appointment_date TEXT NOT NULL, -- YYYY-MM-DD
+  time_slot TEXT NOT NULL,
+  patient_id TEXT,
+  order_id TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Consumed', 'Expired', 'Released')),
+  expires_at TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Only one active reservation per doctor/date/slot at any time
+CREATE UNIQUE INDEX IF NOT EXISTS idx_slot_reservations_active
+  ON slot_reservations (doctor_id, appointment_date, time_slot)
+  WHERE status = 'Active';
+
+-- Payment records (Razorpay). No card data is ever stored here.
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  razorpay_order_id TEXT NOT NULL UNIQUE,
+  razorpay_payment_id TEXT,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Failed', 'Refunded')),
+  method TEXT,
+  error_reason TEXT,
+  transaction_date TEXT,
+  booking_json TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Prevent the same Razorpay payment from being recorded against two orders
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_razorpay_payment_id
+  ON payments (razorpay_payment_id)
+  WHERE razorpay_payment_id IS NOT NULL AND razorpay_payment_id <> '';
+
+-- Online-booking notifications surfaced to the receptionist portal.
+-- dedupe_key makes notification creation idempotent per booking event.
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT 'online_booking',
+  appointment_id TEXT,
+  patient_name TEXT NOT NULL DEFAULT '',
+  doctor_name TEXT NOT NULL DEFAULT '',
+  appointment_date TEXT NOT NULL DEFAULT '',
+  time_slot TEXT NOT NULL DEFAULT '',
+  reference_id TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (is_read, created_at);
+
+-- Offline (cash / UPI / other) payments recorded by receptionists.
+-- Kept separate from the Razorpay `payments` table whose order id is NOT NULL.
+CREATE TABLE IF NOT EXISTS offline_payments (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id TEXT REFERENCES appointments(id) ON DELETE SET NULL,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  method TEXT NOT NULL DEFAULT 'Cash',
+  status TEXT NOT NULL DEFAULT 'Paid' CHECK (status IN ('Paid', 'Pending', 'Failed', 'Refunded')),
+  reference_note TEXT,
+  recorded_by TEXT,
+  recorded_by_name TEXT NOT NULL DEFAULT '',
+  received_at TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_offline_payments_appointment ON offline_payments (appointment_id);
+
+-- Audit trail of receptionist / staff actions.
+CREATE TABLE IF NOT EXISTS staff_activity (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT,
+  staff_name TEXT NOT NULL DEFAULT '',
+  staff_role TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT '',
+  entity_id TEXT,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_activity_staff ON staff_activity (staff_id, created_at);
+
+-- Idempotent column upgrades for databases created before the receptionist portal
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS booking_source TEXT NOT NULL DEFAULT 'Online';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status TEXT NOT NULL DEFAULT 'Not-arrived';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS created_by_staff TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS checked_in_at TEXT;
 

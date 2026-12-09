@@ -16,8 +16,8 @@ export function AdminLoginPage() {
     setError('');
     setLoading(true);
     try {
-      await adminApi.login(email, password);
-      navigate('/admin', { replace: true });
+      const { admin } = await adminApi.login(email, password);
+      navigate(admin.role === 'receptionist' ? '/reception' : '/admin', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed.');
     } finally {
@@ -85,8 +85,11 @@ export function AdminLoginPage() {
           </Button>
         </form>
 
-        <div className="mt-6 border-t border-white/10 pt-5 text-center">
-          <Link to="/" className="text-xs font-medium text-blue-400 hover:text-blue-300">
+        <div className="mt-6 space-y-2 border-t border-white/10 pt-5 text-center">
+          <Link to="/reception/login" className="block text-xs font-medium text-blue-400 hover:text-blue-300">
+            Front-desk staff? Sign in to the Reception Portal
+          </Link>
+          <Link to="/" className="block text-xs font-medium text-slate-400 hover:text-slate-300">
             &larr; Return to Public Clinic Website
           </Link>
         </div>

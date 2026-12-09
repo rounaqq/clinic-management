@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { adminApi } from '../../services/adminApi';
 import type { Service } from '../../types/clinic';
+import { formatInr } from '../../utils/currency';
 
 export function AdminServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
@@ -19,7 +20,7 @@ export function AdminServicesPage() {
     shortDescription: '',
     fullDescription: '',
     durationMinutes: 30,
-    price: 120,
+    price: 600,
     iconName: 'Stethoscope',
   });
 
@@ -70,7 +71,7 @@ export function AdminServicesPage() {
       shortDescription: '',
       fullDescription: '',
       durationMinutes: 30,
-      price: 120,
+      price: 600,
       iconName: 'Stethoscope',
     });
     setShowAdd(true);
@@ -204,7 +205,7 @@ export function AdminServicesPage() {
             <input
               type="number"
               min={0}
-              placeholder="Fee ($)"
+              placeholder="Fee (₹)"
               value={formState.price}
               onChange={(e) => setFormState({ ...formState, price: Number(e.target.value) })}
               className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
@@ -282,7 +283,7 @@ export function AdminServicesPage() {
                       <Badge tone="teal">{srv.category}</Badge>
                     </td>
                     <td className="px-4 py-3.5 text-slate-700">{srv.durationMinutes} min</td>
-                    <td className="px-4 py-3.5 font-semibold text-slate-900">${srv.price}</td>
+                    <td className="px-4 py-3.5 font-semibold text-slate-900">{formatInr(srv.price)}</td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex gap-2">
                         <button

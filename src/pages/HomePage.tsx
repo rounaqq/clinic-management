@@ -17,9 +17,12 @@ import { DoctorAvatar } from '../components/ui/DoctorAvatar';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { ServiceIcon } from '../components/ui/ServiceIcon';
 import { useSiteData } from '../context/useSiteData';
+import { formatInr } from '../utils/currency';
 
 export function HomePage() {
-  const { config: clinic, services, doctors, faqs, images, sectionVisibility } = useSiteData();
+  const { config: clinic, services, doctors, faqs, images, sectionVisibility, pages } =
+    useSiteData();
+  const home = pages.home;
   const featuredDoctors = doctors.filter((d) => d.featured);
   const [openFaqId, setOpenFaqId] = useState<string>(faqs[0]?.id ?? '');
 
@@ -75,20 +78,92 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Featured Physicians */}
+      {sectionVisibility.featuredDoctors && (
+        <section className="border-y border-slate-200 bg-slate-50 py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
+              <SectionHeading
+                title={home.doctorsHeading}
+                description={home.doctorsDescription}
+              />
+              <Button
+                to="/doctors"
+                className="!bg-[#09326b] !text-white hover:!bg-[#07244d]"
+              >
+                {home.doctorsCtaLabel}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="mt-12 grid gap-6 md:grid-cols-3">
+              {featuredDoctors.map((doctor) => (
+                <div
+                  key={doctor.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs transition-all duration-200 hover:border-blue-300 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-start gap-4">
+                      <DoctorAvatar doctor={doctor} size="card" />
+                      <div className="min-w-0 flex-1">
+                        <Badge tone="teal">{doctor.specialty}</Badge>
+                        <h3 className="mt-2 font-display text-lg font-bold text-[#07162c]">
+                          {doctor.name}
+                        </h3>
+                        <p className="text-xs font-medium text-slate-500">
+                          {doctor.qualifications}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="mt-4 text-sm leading-relaxed text-slate-600">
+                      {doctor.shortBio}
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        {doctor.rating.toFixed(1)} ({doctor.reviewCount})
+                      </span>
+                      <span>{doctor.experienceYears} yrs exp.</span>
+                      <span className="font-bold text-[#07162c]">{formatInr(doctor.consultationFee)}</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center gap-2.5">
+                    <Button
+                      to={`/doctors/${doctor.slug}`}
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                    >
+                      {home.doctorsCardProfileLabel}
+                    </Button>
+                    <Button to={`/book?doctor=${doctor.id}`} size="sm" className="flex-1">
+                      {home.doctorsCardBookLabel}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Specialities & Services — Spacious 3-Column Layout */}
       {sectionVisibility.specialities && (
         <section className="bg-gradient-to-br from-[#f3f7fd] via-[#eef4fc] to-[#e4eefb] py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
               <SectionHeading
-                title="Six core outpatient departments under one roof"
-                description="Every department offers transparent consultation fees, unhurried visits, and direct online scheduling."
+                title={home.servicesHeading}
+                description={home.servicesDescription}
               />
               <Button
                 to="/services"
                 className="!bg-[#09326b] !text-white hover:!bg-[#07244d]"
               >
-                Explore All Services
+                {home.servicesCtaLabel}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -116,7 +191,7 @@ export function HomePage() {
 
                   <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-sm">
                     <span className="font-semibold text-slate-900">
-                      ${service.price}{' '}
+                      {formatInr(service.price)}{' '}
                       <span className="font-normal text-slate-500">
                         / {service.durationMinutes} min
                       </span>
@@ -135,78 +210,6 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Featured Physicians */}
-      {sectionVisibility.featuredDoctors && (
-        <section className="border-y border-slate-200 bg-slate-50 py-20">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
-              <SectionHeading
-                title="Meet our board-certified specialists"
-                description="Experienced doctors across six specialities. View full profiles or book an available slot."
-              />
-              <Button
-                to="/doctors"
-                className="!bg-[#09326b] !text-white hover:!bg-[#07244d]"
-              >
-                View All Doctors
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <div className="mt-12 grid gap-6 md:grid-cols-3">
-              {featuredDoctors.map((doctor) => (
-                <div
-                  key={doctor.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs transition-all duration-200 hover:border-blue-300 hover:shadow-md"
-                >
-                  <div>
-                    <div className="flex items-start gap-4">
-                      <DoctorAvatar doctor={doctor} size="md" />
-                      <div>
-                        <Badge tone="teal">{doctor.specialty}</Badge>
-                        <h3 className="mt-2 font-display text-lg font-bold text-[#07162c]">
-                          {doctor.name}
-                        </h3>
-                        <p className="text-xs font-medium text-slate-500">
-                          {doctor.qualifications}
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                      {doctor.shortBio}
-                    </p>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
-                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                        {doctor.rating.toFixed(1)} ({doctor.reviewCount})
-                      </span>
-                      <span>{doctor.experienceYears} yrs exp.</span>
-                      <span className="font-bold text-[#07162c]">${doctor.consultationFee}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex items-center gap-2.5">
-                    <Button
-                      to={`/doctors/${doctor.slug}`}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1"
-                    >
-                      Profile
-                    </Button>
-                    <Button to={`/book?doctor=${doctor.id}`} size="sm" className="flex-1">
-                      Book Visit
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* How Appointment Booking Works — Connected 4-Step Timeline */}
       {sectionVisibility.howItWorks && (
         <section className="border-b border-slate-800 bg-gradient-to-b from-[#07162c] to-[#061224] py-20 text-white">
@@ -215,12 +218,12 @@ export function HomePage() {
               <div className="mb-3 flex items-center justify-center gap-3">
                 <span className="h-px w-8 bg-blue-400/50" aria-hidden="true" />
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-300">
-                  How It Works
+                  {home.bookingEyebrow}
                 </p>
                 <span className="h-px w-8 bg-blue-400/50" aria-hidden="true" />
               </div>
               <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                Book your clinic visit in four simple steps
+                {home.bookingHeading}
               </h2>
             </div>
 
@@ -261,7 +264,7 @@ export function HomePage() {
             <div className="mt-10 text-center">
               <Button to="/book" size="lg">
                 <CalendarCheck className="h-4 w-4" />
-                Start Booking Flow
+                {home.bookingCtaLabel}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -274,9 +277,9 @@ export function HomePage() {
         <section className="bg-white py-20">
           <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
             <SectionHeading
-              eyebrow="Frequently Asked Questions"
-              title="Answers to common questions"
-              description="Everything you need to know about CareNest appointments and scheduling."
+              eyebrow={home.faqEyebrow}
+              title={home.faqHeading}
+              description={home.faqDescription}
               align="center"
             />
 

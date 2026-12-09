@@ -5,7 +5,8 @@ import { useSiteData } from '../context/useSiteData';
 import { clinicService } from '../services/clinicService';
 
 export function ContactPage() {
-  const { config: clinic, images } = useSiteData();
+  const { config: clinic, images, pages } = useSiteData();
+  const copy = pages.contact;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -51,12 +52,9 @@ export function ContactPage() {
       <section className="bg-gradient-to-b from-[#071426] via-[#0b1f3b] to-[#102b52] py-14 text-white sm:py-18">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-            Get in touch with CareNest
+            {copy.heading}
           </h1>
-          <p className="mt-4 max-w-2xl text-lg text-slate-300">
-            Have a question about our six specialities, clinic hours, or appointment scheduling?
-            Send our clinic desk a message below.
-          </p>
+          <p className="mt-4 max-w-2xl text-lg text-slate-300">{copy.description}</p>
         </div>
       </section>
 
@@ -73,13 +71,13 @@ export function ContactPage() {
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="font-display text-lg font-bold text-clinic-primary">
-              Clinic Details
+              {copy.detailsHeading}
             </h2>
             <ul className="mt-5 space-y-4 text-sm text-slate-700">
               <li className="flex items-start gap-3">
                 <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                 <div>
-                  <p className="font-semibold text-slate-900">Address</p>
+                  <p className="font-semibold text-slate-900">{copy.addressLabel}</p>
                   <p className="text-slate-600">
                     {clinic.address.street}, {clinic.address.city}, {clinic.address.state}{' '}
                     {clinic.address.zip}
@@ -89,14 +87,14 @@ export function ContactPage() {
               <li className="flex items-start gap-3">
                 <Phone className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                 <div>
-                  <p className="font-semibold text-slate-900">Phone</p>
+                  <p className="font-semibold text-slate-900">{copy.phoneLabel}</p>
                   <p className="text-slate-600">{clinic.phone}</p>
                 </div>
               </li>
               <li className="flex items-start gap-3">
                 <Mail className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                 <div>
-                  <p className="font-semibold text-slate-900">Email</p>
+                  <p className="font-semibold text-slate-900">{copy.emailLabel}</p>
                   <p className="text-slate-600">{clinic.email}</p>
                 </div>
               </li>
@@ -106,7 +104,7 @@ export function ContactPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-clinic-primary">
               <Clock className="h-5 w-5 text-blue-600" />
-              Opening Hours
+              {copy.hoursHeading}
             </h2>
             <ul className="mt-4 space-y-3 text-sm">
               {clinic.hours.map((item) => (
@@ -123,11 +121,9 @@ export function ContactPage() {
         <div className="lg:col-span-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
             <h2 className="font-display text-2xl font-bold text-clinic-primary">
-              Send a Message
+              {copy.formHeading}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Demo contact desk — please do not submit sensitive personal health information.
-            </p>
+            <p className="mt-1 text-sm text-slate-500">{copy.formDisclaimer}</p>
 
             {ticketId ? (
               <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
@@ -135,11 +131,11 @@ export function ContactPage() {
                   <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
                   <div>
                     <h3 className="font-display text-lg font-bold text-emerald-950">
-                      Message Received
+                      {copy.successHeading}
                     </h3>
                     <p className="mt-1 text-sm text-emerald-800">
-                      Reference ID: <strong className="font-mono">{ticketId}</strong>. Thank you for
-                      testing the CareNest contact form.
+                      Reference ID: <strong className="font-mono">{ticketId}</strong>.{' '}
+                      {copy.successNote}
                     </p>
                     <Button
                       variant="outline"
@@ -147,7 +143,7 @@ export function ContactPage() {
                       className="mt-4"
                       onClick={() => setTicketId(null)}
                     >
-                      Send Another Message
+                      {copy.sendAnotherLabel}
                     </Button>
                   </div>
                 </div>
@@ -171,7 +167,7 @@ export function ContactPage() {
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Alex Morgan"
+                      placeholder="Aariz Khan"
                       className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
                     />
                   </div>
@@ -201,7 +197,7 @@ export function ContactPage() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="(555) 000-0000"
+                      placeholder="+91 98765 43210"
                       className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-clinic-primary focus:outline-none focus:ring-2 focus:ring-clinic-primary/20"
                     />
                   </div>
@@ -240,7 +236,7 @@ export function ContactPage() {
 
                 <Button type="submit" disabled={submitting} size="lg">
                   <Send className="h-4 w-4" />
-                  {submitting ? 'Sending...' : 'Send Message'}
+                  {submitting ? 'Sending...' : copy.submitLabel}
                 </Button>
               </form>
             )}

@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { adminApi } from '../../services/adminApi';
 import type { Doctor } from '../../types/clinic';
+import { formatInr } from '../../utils/currency';
 
 type AdminDoctor = Doctor & { active: boolean };
 
@@ -21,7 +22,7 @@ export function AdminDoctorsPage() {
     specialty: 'General Medicine',
     qualifications: '',
     experienceYears: 5,
-    consultationFee: 150,
+    consultationFee: 800,
     shortBio: '',
     featured: true,
     active: true,
@@ -75,7 +76,7 @@ export function AdminDoctorsPage() {
       specialty: 'General Medicine',
       qualifications: '',
       experienceYears: 5,
-      consultationFee: 150,
+      consultationFee: 800,
       shortBio: '',
       featured: false,
       active: true,
@@ -220,7 +221,7 @@ export function AdminDoctorsPage() {
             <input
               type="number"
               min={0}
-              placeholder="Consultation Fee ($)"
+              placeholder="Consultation Fee (₹)"
               value={formState.consultationFee}
               onChange={(e) =>
                 setFormState({ ...formState, consultationFee: Number(e.target.value) })
@@ -315,7 +316,7 @@ export function AdminDoctorsPage() {
                     </td>
                     <td className="px-4 py-3.5 text-slate-700">{doc.experienceYears} yrs</td>
                     <td className="px-4 py-3.5 font-semibold text-slate-900">
-                      ${doc.consultationFee}
+                      {formatInr(doc.consultationFee)}
                     </td>
                     <td className="px-4 py-3.5">
                       <Badge tone={doc.active ? 'emerald' : 'slate'}>

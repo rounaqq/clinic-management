@@ -11,7 +11,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'An unhurried consultation covering preventive screenings, metabolic health, blood pressure management, and personalized wellness guidance.',
     durationMinutes: 30,
-    price: 120,
+    price: 600,
     featured: true,
     highlights: [
       'Comprehensive health & lifestyle review',
@@ -30,7 +30,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'Thorough dermatological evaluation using modern dermoscopy for early detection, chronic skin condition care, and tailored skincare regimens.',
     durationMinutes: 30,
-    price: 150,
+    price: 800,
     featured: true,
     highlights: [
       'Digital dermoscopy mole & lesion check',
@@ -49,7 +49,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'Specialized heart health consultation for patients managing blood pressure, cholesterol, palpitations, or preventive cardiovascular screening.',
     durationMinutes: 40,
-    price: 200,
+    price: 1200,
     featured: true,
     highlights: [
       '12-lead ECG & rhythm evaluation',
@@ -68,7 +68,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'Focused musculoskeletal assessment to diagnose knee, shoulder, hip, or back pain and build a structured recovery roadmap.',
     durationMinutes: 35,
-    price: 180,
+    price: 1000,
     featured: true,
     highlights: [
       'Joint range-of-motion & stability exam',
@@ -87,7 +87,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'One-on-one movement assessment and targeted rehabilitation exercises designed to relieve pain, restore strength, and prevent re-injury.',
     durationMinutes: 45,
-    price: 110,
+    price: 500,
     featured: true,
     highlights: [
       'Biomechanical & posture assessment',
@@ -106,7 +106,7 @@ export const servicesData: Service[] = [
     fullDescription:
       'Comprehensive oral health care combining gentle preventive hygiene, digital diagnostics, and conservative restorative dentistry.',
     durationMinutes: 40,
-    price: 130,
+    price: 700,
     featured: true,
     highlights: [
       'Comprehensive oral & gum health exam',

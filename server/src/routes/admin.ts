@@ -1,9 +1,11 @@
+import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db } from '../db/database.js';
 import { type AuthenticatedRequest, requireAdmin } from '../middleware/auth.js';
+import { logStaffActivity } from '../utils/audit.js';
 import { intervalsOverlap, parseTimeToMinutes } from '../utils/time.js';
-import { isValidIsoDate, slugify } from '../utils/validation.js';
+import { isValidEmail, isValidIsoDate, normalizeEmail, normalizePhone, slugify } from '../utils/validation.js';
 import { mapDoctorsWithRelations, mapServices } from './public.js';
 
 export const adminRouter = Router();
@@ -106,13 +108,25 @@ adminRouter.get('/appointments', async (req, res) => {
     patient_email: string;
     patient_phone: string;
     is_new_patient: number | boolean;
+    payment_status: string | null;
+    payment_order_id: string | null;
+    payment_id: string | null;
+    payment_method: string | null;
+    payment_currency: string | null;
+    payment_amount: number | null;
+    payment_transaction_date: string | null;
   }>(
     `SELECT a.*, d.name AS doctor_name, d.specialty, s.name AS service_name,
-            p.full_name AS patient_name, p.email AS patient_email, p.phone AS patient_phone, p.is_new_patient
+            p.full_name AS patient_name, p.email AS patient_email, p.phone AS patient_phone, p.is_new_patient,
+            pay.status AS payment_status, pay.razorpay_order_id AS payment_order_id,
+            pay.razorpay_payment_id AS payment_id, pay.method AS payment_method,
+            pay.currency AS payment_currency, pay.amount AS payment_amount,
+            pay.transaction_date AS payment_transaction_date
      FROM appointments a
      JOIN doctors d ON d.id = a.doctor_id
      LEFT JOIN services s ON s.id = a.service_id
      JOIN patients p ON p.id = a.patient_id
+     LEFT JOIN payments pay ON pay.appointment_id = a.id
      ORDER BY a.appointment_date DESC, a.created_at DESC`,
   );
 
@@ -132,7 +146,84 @@ adminRouter.get('/appointments', async (req, res) => {
       ...r,
       consultation_fee: Number(r.consultation_fee),
       is_new_patient: Boolean(r.is_new_patient),
+      payment_amount: r.payment_amount === null ? null : Number(r.payment_amount),
     })),
+  });
+});
+
+// Full transaction details + receipt payload for a single appointment's payment.
+adminRouter.get('/appointments/:id/payment', async (req, res) => {
+  const appt = await db.queryOne<{
+    id: string;
+    reference_id: string;
+    appointment_date: string;
+    time_slot: string;
+    visit_reason: string;
+    status: string;
+    consultation_fee: number;
+    created_at: string;
+    doctor_name: string;
+    specialty: string;
+    patient_name: string;
+    patient_email: string;
+    patient_phone: string;
+    is_new_patient: number | boolean;
+  }>(
+    `SELECT a.id, a.reference_id, a.appointment_date, a.time_slot, a.visit_reason, a.status,
+            a.consultation_fee, a.created_at, d.name AS doctor_name, d.specialty,
+            p.full_name AS patient_name, p.email AS patient_email, p.phone AS patient_phone,
+            p.is_new_patient
+     FROM appointments a
+     JOIN doctors d ON d.id = a.doctor_id
+     JOIN patients p ON p.id = a.patient_id
+     WHERE a.id = $1`,
+    [req.params.id],
+  );
+  if (!appt) {
+    res.status(404).json({ error: 'Appointment not found.' });
+    return;
+  }
+
+  const payment = await db.queryOne<{
+    id: string;
+    patient_id: string;
+    appointment_id: string | null;
+    razorpay_order_id: string;
+    razorpay_payment_id: string | null;
+    amount: number;
+    currency: string;
+    status: string;
+    method: string | null;
+    error_reason: string | null;
+    transaction_date: string | null;
+    created_at: string;
+  }>(
+    'SELECT id, patient_id, appointment_id, razorpay_order_id, razorpay_payment_id, amount, currency, status, method, error_reason, transaction_date, created_at FROM payments WHERE appointment_id = $1 ORDER BY created_at DESC LIMIT 1',
+    [req.params.id],
+  );
+
+  res.json({
+    appointment: {
+      ...appt,
+      consultation_fee: Number(appt.consultation_fee),
+      is_new_patient: Boolean(appt.is_new_patient),
+    },
+    payment: payment
+      ? {
+          id: payment.id,
+          patientId: payment.patient_id,
+          appointmentId: payment.appointment_id,
+          orderId: payment.razorpay_order_id,
+          paymentId: payment.razorpay_payment_id,
+          amount: Number(payment.amount),
+          currency: payment.currency,
+          status: payment.status,
+          method: payment.method,
+          errorReason: payment.error_reason,
+          transactionDate: payment.transaction_date,
+          createdAt: payment.created_at,
+        }
+      : null,
   });
 });
 
@@ -285,7 +376,7 @@ adminRouter.post('/doctors', async (req, res) => {
       Number(body.experienceYears ?? 5),
       4.9,
       0,
-      Number(body.consultationFee ?? 150),
+      Number(body.consultationFee ?? 800),
       JSON.stringify(body.languages?.length ? body.languages : ['English']),
       JSON.stringify(['Board-Certified Medical Training (Demo)']),
       JSON.stringify([`Certified in ${body.specialty.trim()}`]),
@@ -355,7 +446,7 @@ adminRouter.put('/doctors/:id', async (req, res) => {
       body.title?.trim() || 'Consultant Physician',
       body.qualifications.trim(),
       Number(body.experienceYears ?? 5),
-      Number(body.consultationFee ?? 150),
+      Number(body.consultationFee ?? 800),
       body.shortBio?.trim() || '',
       body.fullBio?.trim() || body.shortBio?.trim() || '',
       Boolean(body.featured),
@@ -490,7 +581,7 @@ adminRouter.post('/services', async (req, res) => {
       body.shortDescription.trim(),
       body.fullDescription?.trim() || body.shortDescription.trim(),
       Number(body.durationMinutes ?? 30),
-      Number(body.price ?? 120),
+      Number(body.price ?? 600),
       true,
       JSON.stringify(body.highlights?.length ? body.highlights : ['Specialist consultation']),
       body.iconName || 'Stethoscope',
@@ -528,7 +619,7 @@ adminRouter.put('/services/:id', async (req, res) => {
       body.shortDescription.trim(),
       body.fullDescription?.trim() || body.shortDescription.trim(),
       Number(body.durationMinutes ?? 30),
-      Number(body.price ?? 120),
+      Number(body.price ?? 600),
       body.iconName || 'Stethoscope',
       JSON.stringify(body.highlights ?? []),
       req.params.id,
@@ -648,59 +739,304 @@ adminRouter.patch('/messages/:id/status', async (req, res) => {
   res.json({ id: req.params.id, status });
 });
 
-adminRouter.patch('/appointments/:id/reschedule', async (req, res) => {
-  const { date, timeSlot } = req.body as { date?: string; timeSlot?: string };
-  if (!date || !isValidIsoDate(date) || !timeSlot?.trim()) {
-    res.status(400).json({ error: 'Valid date (YYYY-MM-DD) and timeSlot are required.' });
-    return;
-  }
-
-  const appt = await db.queryOne<{
+// 9. Staff Management (admin only)
+adminRouter.get('/staff', async (_req, res) => {
+  const staff = await db.queryAll<{
     id: string;
-    doctor_id: string;
-    duration_minutes: number;
-  }>('SELECT id, doctor_id, duration_minutes FROM appointments WHERE id = $1', [req.params.id]);
-  if (!appt) {
-    res.status(404).json({ error: 'Appointment not found.' });
-    return;
+    name: string;
+    email: string;
+    role: string;
+    active: number | boolean;
+    created_at: string;
+  }>('SELECT id, name, email, role, active, created_at FROM admin_users ORDER BY role ASC, created_at ASC');
+
+  const activityRows = await db.queryAll<{ staff_id: string | null; created_at: string }>(
+    'SELECT staff_id, created_at FROM staff_activity ORDER BY created_at DESC',
+  );
+  const staffActivity = new Map<string, { count: number; lastActive: string | null }>();
+  for (const a of activityRows) {
+    if (!a.staff_id) continue;
+    const cur = staffActivity.get(a.staff_id) ?? { count: 0, lastActive: null };
+    cur.count += 1;
+    if (!cur.lastActive) cur.lastActive = a.created_at;
+    staffActivity.set(a.staff_id, cur);
   }
 
-  const parsed = new Date(`${date}T12:00:00`);
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const dayKey = dayNames[parsed.getDay()];
-
-  const scheduleEntry = await db.queryOne<{ available: number | boolean }>(
-    'SELECT available FROM doctor_schedules WHERE doctor_id = $1 AND day_of_week = $2 AND time_slot = $3',
-    [appt.doctor_id, dayKey, timeSlot.trim()],
-  );
-  if (!scheduleEntry || !scheduleEntry.available) {
-    res.status(409).json({ error: 'Selected time slot is not available on this doctor’s schedule.' });
-    return;
-  }
-
-  const requestedStart = parseTimeToMinutes(timeSlot.trim());
-  const durationMinutes = Number(appt.duration_minutes || 30);
-  const existing = await db.queryAll<{ id: string; time_slot: string; duration_minutes: number }>(
-    "SELECT id, time_slot, duration_minutes FROM appointments WHERE doctor_id = $1 AND appointment_date = $2 AND status <> 'Cancelled' AND id <> $3",
-    [appt.doctor_id, date, appt.id],
-  );
-
-  const conflict = existing.find((b) => {
-    if (b.time_slot === timeSlot.trim()) return true;
-    const bStart = parseTimeToMinutes(b.time_slot);
-    if (requestedStart === null || bStart === null) return false;
-    return intervalsOverlap(requestedStart, durationMinutes, bStart, Number(b.duration_minutes || 30));
+  res.json({
+    staff: staff.map((s) => {
+      const stats = staffActivity.get(s.id);
+      return {
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        role: s.role,
+        active: typeof s.active === 'boolean' ? s.active : Number(s.active) === 1,
+        createdAt: s.created_at,
+        activityCount: stats?.count ?? 0,
+        lastActive: stats?.lastActive ?? null,
+      };
+    }),
   });
-  if (conflict) {
-    res.status(409).json({ error: 'Requested time overlaps with another active appointment.' });
+});
+
+adminRouter.post('/staff', async (req: AuthenticatedRequest, res) => {
+  const { name, email, password, role } = req.body as {
+    name?: string;
+    email?: string;
+    password?: string;
+    role?: string;
+  };
+  if (!name?.trim() || !email?.trim() || !isValidEmail(email)) {
+    res.status(400).json({ error: 'A valid name and email are required.' });
     return;
   }
+  if (!password || password.length < 8) {
+    res.status(400).json({ error: 'A password of at least 8 characters is required.' });
+    return;
+  }
+  const staffRole = role === 'admin' ? 'admin' : 'receptionist';
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await db.queryOne<{ id: string }>('SELECT id FROM admin_users WHERE email = $1', [
+    normalizedEmail,
+  ]);
+  if (existing) {
+    res.status(409).json({ error: 'A staff account with this email already exists.' });
+    return;
+  }
+
+  const id = `stf-${crypto.randomUUID().slice(0, 8)}`;
+  const hash = await bcrypt.hash(password, 10);
+  await db.execute(
+    'INSERT INTO admin_users (id, name, email, password_hash, role, active) VALUES ($1, $2, $3, $4, $5, $6)',
+    [id, name.trim(), normalizedEmail, hash, staffRole, true],
+  );
+  await logStaffActivity(
+    req,
+    'staff.create',
+    'staff',
+    id,
+    `Created ${staffRole} account for ${name.trim()} (${normalizedEmail})`,
+  );
+  res.status(201).json({ id, name: name.trim(), email: normalizedEmail, role: staffRole, active: true });
+});
+
+adminRouter.patch('/staff/:id', async (req: AuthenticatedRequest, res) => {
+  const staffId = String(req.params.id);
+  const { name, active, password } = req.body as {
+    name?: string;
+    active?: boolean;
+    password?: string;
+  };
+  const staff = await db.queryOne<{ id: string; role: string }>(
+    'SELECT id, role FROM admin_users WHERE id = $1',
+    [staffId],
+  );
+  if (!staff) {
+    res.status(404).json({ error: 'Staff account not found.' });
+    return;
+  }
+
+  const updates: string[] = [];
+  const params: Array<string | boolean> = [];
+  let idx = 1;
+
+  if (typeof name === 'string' && name.trim()) {
+    updates.push(`name = $${idx++}`);
+    params.push(name.trim());
+  }
+  if (typeof active === 'boolean') {
+    if (staff.id === req.admin?.sub && active === false) {
+      res.status(400).json({ error: 'You cannot deactivate your own account.' });
+      return;
+    }
+    updates.push(`active = $${idx++}`);
+    params.push(active);
+  }
+  if (typeof password === 'string' && password) {
+    if (password.length < 8) {
+      res.status(400).json({ error: 'A password of at least 8 characters is required.' });
+      return;
+    }
+    updates.push(`password_hash = $${idx++}`);
+    params.push(await bcrypt.hash(password, 10));
+  }
+
+  if (updates.length === 0) {
+    res.status(400).json({ error: 'Nothing to update.' });
+    return;
+  }
+
+  params.push(staffId);
+  await db.execute(`UPDATE admin_users SET ${updates.join(', ')} WHERE id = $${idx}`, params);
+  await logStaffActivity(
+    req,
+    'staff.update',
+    'staff',
+    staffId,
+    `Updated staff account ${staffId}${typeof active === 'boolean' ? (active ? ' (activated)' : ' (deactivated)') : ''}`,
+  );
+  res.json({ id: staffId, updated: true });
+});
+
+adminRouter.get('/staff/activity', async (_req, res) => {
+  const rows = await db.queryAll<{
+    id: string;
+    staff_id: string | null;
+    staff_name: string;
+    staff_role: string;
+    action: string;
+    entity_type: string;
+    entity_id: string | null;
+    detail: string;
+    created_at: string;
+  }>('SELECT * FROM staff_activity ORDER BY created_at DESC LIMIT 100');
+  res.json({
+    activity: rows.map((r) => ({
+      id: r.id,
+      staffId: r.staff_id,
+      staffName: r.staff_name,
+      staffRole: r.staff_role,
+      action: r.action,
+      entityType: r.entity_type,
+      entityId: r.entity_id,
+      detail: r.detail,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+// 10. Registered contact-change requests (admin approval).
+adminRouter.get('/contact-changes', async (_req, res) => {
+  const rows = await db.queryAll<{
+    id: string;
+    patient_id: string;
+    new_email: string;
+    new_phone: string;
+    otp_verified: number | boolean;
+    status: string;
+    requested_by_name: string;
+    created_at: string;
+  }>(
+    `SELECT id, patient_id, new_email, new_phone, otp_verified, status, requested_by_name, created_at
+     FROM contact_change_requests
+     WHERE status = 'Pending'
+     ORDER BY created_at DESC`,
+  );
+
+  const requests = [];
+  for (const r of rows) {
+    const p = await db.queryOne<{ full_name: string; email: string; phone: string }>(
+      'SELECT full_name, email, phone FROM patients WHERE id = $1',
+      [r.patient_id],
+    );
+    requests.push({
+      id: r.id,
+      patientId: r.patient_id,
+      patientName: p?.full_name ?? 'Unknown patient',
+      currentEmail: p?.email ?? '',
+      currentPhone: p?.phone ?? '',
+      newEmail: r.new_email,
+      newPhone: r.new_phone,
+      otpVerified: typeof r.otp_verified === 'boolean' ? r.otp_verified : Number(r.otp_verified) === 1,
+      status: r.status,
+      requestedBy: r.requested_by_name,
+      createdAt: r.created_at,
+    });
+  }
+  res.json({ requests });
+});
+
+adminRouter.post('/contact-changes/:id/approve', async (req: AuthenticatedRequest, res) => {
+  const requestId = String(req.params.id);
+  const record = await db.queryOne<{
+    id: string;
+    patient_id: string;
+    new_email: string;
+    new_phone: string;
+    otp_verified: number | boolean;
+    status: string;
+  }>(
+    'SELECT id, patient_id, new_email, new_phone, otp_verified, status FROM contact_change_requests WHERE id = $1',
+    [requestId],
+  );
+  if (!record || record.status !== 'Pending') {
+    res.status(404).json({ error: 'No pending contact change request was found.' });
+    return;
+  }
+  const verified =
+    typeof record.otp_verified === 'boolean' ? record.otp_verified : Number(record.otp_verified) === 1;
+  if (!verified) {
+    res.status(409).json({ error: 'This change has not completed OTP verification yet.' });
+    return;
+  }
+
+  if (record.new_email) {
+    const emailConflict = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE email_normalized = $1 AND id <> $2',
+      [normalizeEmail(record.new_email), record.patient_id],
+    );
+    if (emailConflict) {
+      res.status(409).json({ error: 'That email address is now linked to another patient record.' });
+      return;
+    }
+  }
+  if (record.new_phone) {
+    const phoneConflict = await db.queryOne<{ id: string }>(
+      'SELECT id FROM patients WHERE phone_normalized = $1 AND id <> $2',
+      [normalizePhone(record.new_phone), record.patient_id],
+    );
+    if (phoneConflict) {
+      res.status(409).json({ error: 'That mobile number is now linked to another patient record.' });
+      return;
+    }
+  }
+
+  const patient = await db.queryOne<{ email: string; phone: string }>(
+    'SELECT email, phone FROM patients WHERE id = $1',
+    [record.patient_id],
+  );
+  const nextEmail = record.new_email || patient?.email || '';
+  const nextPhone = record.new_phone || patient?.phone || '';
 
   await db.execute(
-    "UPDATE appointments SET appointment_date = $1, time_slot = $2, status = 'Confirmed' WHERE id = $3",
-    [date, timeSlot.trim(), appt.id],
+    'UPDATE patients SET email = $1, phone = $2, email_normalized = $3, phone_normalized = $4 WHERE id = $5',
+    [nextEmail, nextPhone, normalizeEmail(nextEmail), normalizePhone(nextPhone), record.patient_id],
   );
+  await db.execute(
+    "UPDATE contact_change_requests SET status = 'Approved', reviewed_by = $1, reviewed_by_name = $2, reviewed_at = $3 WHERE id = $4",
+    [req.admin?.sub ?? null, req.admin?.name ?? '', new Date().toISOString(), requestId],
+  );
+  await logStaffActivity(
+    req,
+    'patient.contact-change.approve',
+    'patient',
+    record.patient_id,
+    'Approved and applied a registered contact change',
+  );
+  res.json({ approved: true });
+});
 
-  res.json({ id: appt.id, date, timeSlot: timeSlot.trim(), status: 'Confirmed' });
+adminRouter.post('/contact-changes/:id/reject', async (req: AuthenticatedRequest, res) => {
+  const requestId = String(req.params.id);
+  const record = await db.queryOne<{ id: string; patient_id: string; status: string }>(
+    'SELECT id, patient_id, status FROM contact_change_requests WHERE id = $1',
+    [requestId],
+  );
+  if (!record || record.status !== 'Pending') {
+    res.status(404).json({ error: 'No pending contact change request was found.' });
+    return;
+  }
+  await db.execute(
+    "UPDATE contact_change_requests SET status = 'Rejected', reviewed_by = $1, reviewed_by_name = $2, reviewed_at = $3 WHERE id = $4",
+    [req.admin?.sub ?? null, req.admin?.name ?? '', new Date().toISOString(), requestId],
+  );
+  await logStaffActivity(
+    req,
+    'patient.contact-change.reject',
+    'patient',
+    record.patient_id,
+    'Rejected a registered contact change',
+  );
+  res.json({ rejected: true });
 });
 

@@ -7,18 +7,18 @@ export const clinicConfig: ClinicConfig = {
   demoNotice: 'Demo Prototype — All doctors, schedules, and bookings use simulated sample data.',
   description:
     'A modern multi-speciality outpatient clinic bringing together six core medical departments, transparent consultation fees, and seamless online scheduling.',
-  phone: '(555) 234-8910',
-  emergencyPhone: '(555) 234-8999',
+  phone: '+91 90000 00000',
+  emergencyPhone: '112',
   email: 'hello@carenest-demo.example',
   address: {
-    street: '420 Meridian Medical Plaza, Suite 300',
-    city: 'Austin',
-    state: 'TX',
-    zip: '78701',
+    street: 'Demo: CareNest Clinic, Boulevard Road, Dalgate',
+    city: 'Srinagar',
+    state: 'Jammu & Kashmir',
+    zip: '190001',
   },
   hours: [
-    { days: 'Monday – Friday', hours: '8:00 AM – 7:00 PM' },
-    { days: 'Saturday', hours: '9:00 AM – 4:00 PM' },
+    { days: 'Monday – Friday', hours: '8:00 AM – 7:00 PM (IST)' },
+    { days: 'Saturday', hours: '9:00 AM – 4:00 PM (IST)' },
     { days: 'Sunday', hours: 'Closed (Emergency Referral Line Active)' },
   ],
   stats: [

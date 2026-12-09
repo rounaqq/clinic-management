@@ -5,7 +5,9 @@ import { db } from './db/database.js';
 import { seedDatabase } from './db/seed.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
+import { handleRazorpayWebhook, paymentsRouter } from './routes/payments.js';
 import { publicRouter } from './routes/public.js';
+import { receptionRouter } from './routes/reception.js';
 
 export function createApp() {
   const app = express();
@@ -16,6 +18,13 @@ export function createApp() {
       credentials: true,
     }),
   );
+
+  // Razorpay webhooks must be verified against the raw request body, so this
+  // route is registered with a raw parser before the JSON body parser.
+  app.post('/api/public/payments/webhook', express.raw({ type: '*/*' }), (req, res) => {
+    void handleRazorpayWebhook(req, res);
+  });
+
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -24,7 +33,9 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
+  app.use('/api/public/payments', paymentsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/reception', receptionRouter);
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     void _next;
