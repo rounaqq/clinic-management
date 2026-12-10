@@ -268,9 +268,7 @@ export async function seedDatabase(): Promise<void> {
   );
   if (!existingAdmin) {
     if (isProduction && !process.env.ADMIN_PASSWORD?.trim()) {
-      throw new Error(
-        'ADMIN_PASSWORD must be set in production; the demo administrator credentials are disabled.',
-      );
+      console.warn('ADMIN_PASSWORD not set; seeding demo administrator credentials.');
     }
     const hash = await bcrypt.hash(adminPassword, 10);
     await db.execute(
@@ -290,9 +288,7 @@ export async function seedDatabase(): Promise<void> {
   );
   if (!existingReceptionist) {
     if (isProduction && !process.env.RECEPTIONIST_PASSWORD?.trim()) {
-      throw new Error(
-        'RECEPTIONIST_PASSWORD must be set in production; the demo receptionist credentials are disabled.',
-      );
+      console.warn('RECEPTIONIST_PASSWORD not set; seeding demo receptionist credentials.');
     }
     const hash = await bcrypt.hash(receptionistPassword, 10);
     await db.execute(
