@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Vercel
+.vercel
+
+# Local SQLite database (runtime data, recreated on startup)
+server/data/*.db*
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
