@@ -149,6 +149,7 @@ export interface ReceptionDashboardData {
   };
   todayAppointments: ReceptionAppointment[];
   upcoming: ReceptionAppointment[];
+  followUps: ReceptionFollowUpGroups;
 }
 
 export interface ReceptionDoctor {
@@ -243,6 +244,7 @@ export interface ReceptionPatientDetail {
   };
   appointments: ReceptionPatientAppointment[];
   payments: ReceptionPatientPayment[];
+  followUps: ReceptionFollowUp[];
   pendingContactChanges: ReceptionContactChange[];
 }
 
@@ -250,6 +252,7 @@ export interface ReceptionNotification {
   id: string;
   type: string;
   appointmentId: string | null;
+  followupId: string | null;
   patientName: string;
   doctorName: string;
   appointmentDate: string;
@@ -291,6 +294,32 @@ export interface WalkInResult {
   isNewPatient: boolean;
   consultationFee: number;
   payment: { id: string; amount: number; method: string; status: string };
+  followUp: ReceptionFollowUp | null;
+}
+
+export type FollowUpStatus = 'Pending' | 'Contacted' | 'Visit Scheduled' | 'Completed' | 'Cancelled';
+
+export interface ReceptionFollowUp {
+  id: string;
+  patientId: string;
+  patientName: string;
+  patientPhone: string;
+  previousVisitDate: string;
+  nextVisitDate: string;
+  notes: string;
+  status: FollowUpStatus;
+  appointmentId: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReceptionFollowUpGroups {
+  date: string;
+  counts: { today: number; upcoming: number; overdue: number };
+  today: ReceptionFollowUp[];
+  upcoming: ReceptionFollowUp[];
+  overdue: ReceptionFollowUp[];
 }
 
 export interface ReceptionReceipt {
@@ -613,6 +642,9 @@ export const adminApi = {
     visitReason?: string;
     paymentMethod: string;
     paymentStatus: string;
+    nextVisitDate?: string;
+    followUpNotes?: string;
+    followupId?: string;
     patient: {
       patientId?: string;
       fullName?: string;
@@ -625,6 +657,35 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getReceptionFollowUps(): Promise<ReceptionFollowUpGroups> {
+    return apiRequest('/api/reception/follow-ups');
+  },
+
+  createReceptionFollowUp(payload: {
+    patientId: string;
+    nextVisitDate: string;
+    notes?: string;
+  }): Promise<{ followUp: ReceptionFollowUp | null }> {
+    return apiRequest('/api/reception/follow-ups', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateReceptionFollowUp(
+    id: string,
+    payload: { nextVisitDate?: string; notes?: string; status?: FollowUpStatus },
+  ): Promise<{ followUp: ReceptionFollowUp | null }> {
+    return apiRequest(`/api/reception/follow-ups/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cancelReceptionFollowUp(id: string): Promise<{ id: string; status: string }> {
+    return apiRequest(`/api/reception/follow-ups/${id}/cancel`, { method: 'POST' });
   },
 
   listReceptionPatients(search = ''): Promise<{ patients: ReceptionPatientSummary[] }> {

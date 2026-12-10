@@ -96,6 +96,26 @@ CREATE TABLE IF NOT EXISTS patient_verifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Receptionist-recorded follow-ups / visit reminders stored against the
+-- existing patient id. A follow-up is a reminder only: it never reserves an
+-- appointment slot and never charges the patient.
+CREATE TABLE IF NOT EXISTS patient_followups (
+  id TEXT PRIMARY KEY,
+  patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  previous_visit_date TEXT NOT NULL DEFAULT '', -- YYYY-MM-DD of the visit being followed up
+  next_visit_date TEXT NOT NULL,                -- YYYY-MM-DD
+  notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Contacted', 'Visit Scheduled', 'Completed', 'Cancelled')),
+  appointment_id TEXT,
+  created_by TEXT,
+  created_by_name TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_patient_followups_next ON patient_followups (next_visit_date, status);
+CREATE INDEX IF NOT EXISTS idx_patient_followups_patient ON patient_followups (patient_id, created_at);
+
 CREATE TABLE IF NOT EXISTS appointments (
   id TEXT PRIMARY KEY,
   reference_id TEXT NOT NULL UNIQUE,
@@ -195,6 +215,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL DEFAULT 'online_booking',
   appointment_id TEXT,
+  followup_id TEXT,
   patient_name TEXT NOT NULL DEFAULT '',
   doctor_name TEXT NOT NULL DEFAULT '',
   appointment_date TEXT NOT NULL DEFAULT '',
@@ -248,4 +269,9 @@ ALTER TABLE appointments ADD COLUMN IF NOT EXISTS booking_source TEXT NOT NULL D
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status TEXT NOT NULL DEFAULT 'Not-arrived';
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS created_by_staff TEXT;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS checked_in_at TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS followup_id TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
+UPDATE notifications SET dedupe_key = 'legacy-notification-' || id WHERE dedupe_key IS NULL;
+ALTER TABLE notifications ALTER COLUMN dedupe_key SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_key ON notifications (dedupe_key);
 

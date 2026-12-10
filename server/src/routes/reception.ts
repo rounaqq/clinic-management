@@ -77,11 +77,139 @@ interface PatientRow {
   created_at?: string;
 }
 
+const FOLLOWUP_STATUSES = ['Pending', 'Contacted', 'Visit Scheduled', 'Completed', 'Cancelled'];
+
+interface FollowUpRow {
+  id: string;
+  patient_id: string;
+  previous_visit_date: string;
+  next_visit_date: string;
+  notes: string;
+  status: string;
+  appointment_id: string | null;
+  created_by: string | null;
+  created_by_name: string;
+  updated_at: string | null;
+  created_at: string;
+  patient_name?: string;
+  patient_phone?: string;
+}
+
+function toFollowUp(row: FollowUpRow) {
+  return {
+    id: row.id,
+    patientId: row.patient_id,
+    patientName: row.patient_name ?? '',
+    patientPhone: row.patient_phone ?? '',
+    previousVisitDate: row.previous_visit_date,
+    nextVisitDate: row.next_visit_date,
+    notes: row.notes,
+    status: row.status,
+    appointmentId: row.appointment_id,
+    createdByName: row.created_by_name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at ?? row.created_at,
+  };
+}
+
+/**
+ * Raises idempotent front-desk reminders for follow-ups that fall due today or
+ * have slipped overdue. Reminders reuse the existing notifications table; the
+ * deterministic dedupe_key (follow-up id + scheduled date) guarantees a single
+ * reminder per follow-up date. Overdue reminders are never auto-cleared — they
+ * persist until the follow-up is resolved (Completed/Cancelled) or a reminder
+ * is booked. IST is used for all date comparisons via clinicToday().
+ */
+async function ensureFollowupReminders(): Promise<void> {
+  const today = clinicToday();
+  let due: FollowUpRow[];
+  try {
+    due = await db.queryAll<FollowUpRow>(
+      `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+       FROM patient_followups f
+       JOIN patients p ON p.id = f.patient_id
+       WHERE f.next_visit_date <= $1
+         AND f.status IN ('Pending', 'Contacted')`,
+      [today],
+    );
+  } catch {
+    // The follow-ups table may not exist yet on databases seeded before this
+    // feature shipped. Reminder generation is best-effort and must never break
+    // the front-desk dashboard.
+    return;
+  }
+
+  for (const f of due) {
+    const label = f.next_visit_date < today ? 'Overdue' : 'Today';
+    try {
+      await db.execute(
+        `INSERT INTO notifications
+          (id, type, appointment_id, followup_id, patient_name, doctor_name, appointment_date, time_slot, reference_id, message, is_read, dedupe_key)
+         VALUES ($1, 'followup_reminder', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          `ntf-${crypto.randomUUID().slice(0, 8)}`,
+          f.appointment_id ?? null,
+          f.id,
+          f.patient_name ?? '',
+          '',
+          f.next_visit_date,
+          '',
+          '',
+          `${label}: follow-up with ${f.patient_name || 'patient'} (${f.patient_phone || 'no phone'}) for ${f.next_visit_date}${f.notes ? ` — ${f.notes}` : ''}.`,
+          false,
+          `followup-reminder:${f.id}:${f.next_visit_date}`,
+        ],
+      );
+    } catch {
+      // A unique dedupe_key violation means this reminder already exists.
+    }
+  }
+}
+
+/** Sweeps due reminders and returns follow-ups grouped for the dashboard. */
+async function loadFollowUpGroups() {
+  await ensureFollowupReminders();
+  const today = clinicToday();
+  let rows: FollowUpRow[];
+  try {
+    rows = await db.queryAll<FollowUpRow>(
+      `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+       FROM patient_followups f
+       JOIN patients p ON p.id = f.patient_id
+       ORDER BY f.next_visit_date ASC, f.created_at DESC`,
+    );
+  } catch {
+    // The follow-ups table may not exist yet on databases seeded before this
+    // feature shipped. Return an empty grouping so the dashboard still renders.
+    return {
+      date: today,
+      counts: { today: 0, upcoming: 0, overdue: 0 },
+      today: [],
+      upcoming: [],
+      overdue: [],
+    };
+  }
+  const open = rows.map(toFollowUp).filter((f) => f.status !== 'Completed' && f.status !== 'Cancelled');
+  return {
+    date: today,
+    counts: {
+      today: open.filter((f) => f.nextVisitDate === today).length,
+      upcoming: open.filter((f) => f.nextVisitDate > today).length,
+      overdue: open.filter((f) => f.nextVisitDate < today).length,
+    },
+    today: open.filter((f) => f.nextVisitDate === today),
+    upcoming: open.filter((f) => f.nextVisitDate > today),
+    overdue: open.filter((f) => f.nextVisitDate < today),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 1. Front-desk dashboard: live counts and today's schedule.
 // ---------------------------------------------------------------------------
 receptionRouter.get('/dashboard', async (_req, res) => {
   const today = clinicToday();
+  // Raise any due follow-up reminders before counting unread notifications.
+  const followUps = await loadFollowUpGroups();
 
   const appointments = await db.queryAll<AppointmentRow>(
     `SELECT a.id, a.reference_id, a.appointment_date, a.time_slot, a.status,
@@ -129,6 +257,7 @@ receptionRouter.get('/dashboard', async (_req, res) => {
       .sort((a, b) => (parseTimeToMinutes(a.time_slot) ?? 0) - (parseTimeToMinutes(b.time_slot) ?? 0))
       .map(toAppointment),
     upcoming: upcoming.map(toAppointment),
+    followUps,
   });
 });
 
@@ -354,6 +483,9 @@ receptionRouter.post('/walk-ins', async (req: AuthenticatedRequest, res) => {
     visitReason?: string;
     paymentMethod?: string;
     paymentStatus?: string;
+    nextVisitDate?: string;
+    followUpNotes?: string;
+    followupId?: string;
     patient?: WalkInPatientInput;
   };
 
@@ -509,6 +641,61 @@ receptionRouter.post('/walk-ins', async (req: AuthenticatedRequest, res) => {
     `Registered walk-in ${referenceId} for ${doctor.name} on ${date} ${timeSlot} (${paymentMethod}/${paymentStatus})`,
   );
 
+  // Optional follow-up captured at the desk. A follow-up is a reminder only —
+  // it never reserves a slot and never charges the patient.
+  const nextVisitDate = body.nextVisitDate?.trim() ?? '';
+  let followUp: ReturnType<typeof toFollowUp> | null = null;
+  if (body.followupId?.trim()) {
+    // Finishing a pre-existing follow-up: link it to the new appointment.
+    const existing = await db.queryOne<{ id: string; patient_id: string }>(
+      'SELECT id, patient_id FROM patient_followups WHERE id = $1',
+      [body.followupId.trim()],
+    );
+    if (existing && existing.patient_id === resolved.patientId) {
+      await db.execute(
+        "UPDATE patient_followups SET status = 'Visit Scheduled', appointment_id = $1, updated_at = $2 WHERE id = $3",
+        [apptId, new Date().toISOString(), existing.id],
+      );
+      await logStaffActivity(req, 'followup.book', 'followup', existing.id, `Booked appointment ${referenceId} from follow-up`);
+      const row = await db.queryOne<FollowUpRow>(
+        `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+         FROM patient_followups f JOIN patients p ON p.id = f.patient_id WHERE f.id = $1`,
+        [existing.id],
+      );
+      followUp = row ? toFollowUp(row) : null;
+    }
+  } else if (nextVisitDate && isValidIsoDate(nextVisitDate)) {
+    const fuId = `fup-${crypto.randomUUID().slice(0, 8)}`;
+    await db.execute(
+      `INSERT INTO patient_followups
+        (id, patient_id, previous_visit_date, next_visit_date, notes, status, created_by, created_by_name, updated_at)
+       VALUES ($1, $2, $3, $4, $5, 'Pending', $6, $7, $8)`,
+      [
+        fuId,
+        resolved.patientId,
+        date,
+        nextVisitDate,
+        (body.followUpNotes ?? '').trim(),
+        req.admin?.sub ?? null,
+        req.admin?.name ?? '',
+        new Date().toISOString(),
+      ],
+    );
+    await logStaffActivity(
+      req,
+      'followup.create',
+      'patient',
+      resolved.patientId,
+      `Scheduled follow-up for ${resolved.patient.full_name} on ${nextVisitDate}`,
+    );
+    const row = await db.queryOne<FollowUpRow>(
+      `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+       FROM patient_followups f JOIN patients p ON p.id = f.patient_id WHERE f.id = $1`,
+      [fuId],
+    );
+    followUp = row ? toFollowUp(row) : null;
+  }
+
   res.status(201).json({
     referenceId,
     appointmentId: apptId,
@@ -516,6 +703,7 @@ receptionRouter.post('/walk-ins', async (req: AuthenticatedRequest, res) => {
     isNewPatient: resolved.isNewPatient,
     consultationFee,
     payment: { id: paymentId, amount: consultationFee, method: paymentMethod, status: paymentStatus },
+    followUp,
   });
 });
 
@@ -714,6 +902,14 @@ receptionRouter.get('/patients/:id', async (req, res) => {
     [patient.id],
   );
 
+  const followUpRows = await db.queryAll<FollowUpRow>(
+    `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+     FROM patient_followups f JOIN patients p ON p.id = f.patient_id
+     WHERE f.patient_id = $1
+     ORDER BY f.created_at DESC`,
+    [patient.id],
+  );
+
   res.json({
     patient: {
       id: patient.id,
@@ -732,6 +928,7 @@ receptionRouter.get('/patients/:id', async (req, res) => {
     },
     appointments: appointments.map((a) => ({ ...a, consultation_fee: Number(a.consultation_fee) })),
     payments,
+    followUps: followUpRows.map(toFollowUp),
     pendingContactChanges: pendingChanges.map((c) => ({
       id: c.id,
       newEmail: c.new_email,
@@ -891,13 +1088,17 @@ receptionRouter.post(
 );
 
 // ---------------------------------------------------------------------------
-// 6. Notifications (online bookings) — polled by the front-desk UI.
+// 6. Notifications (online bookings + follow-up reminders) — polled by the UI.
 // ---------------------------------------------------------------------------
 receptionRouter.get('/notifications', async (_req, res) => {
+  // Sweep due follow-ups so their reminders surface through the same bell.
+  await ensureFollowupReminders();
+
   const rows = await db.queryAll<{
     id: string;
     type: string;
     appointment_id: string | null;
+    followup_id: string | null;
     patient_name: string;
     doctor_name: string;
     appointment_date: string;
@@ -919,6 +1120,7 @@ receptionRouter.get('/notifications', async (_req, res) => {
       id: n.id,
       type: n.type,
       appointmentId: n.appointment_id,
+      followupId: n.followup_id ?? null,
       patientName: n.patient_name,
       doctorName: n.doctor_name,
       appointmentDate: n.appointment_date,
@@ -949,7 +1151,160 @@ receptionRouter.post('/notifications/read-all', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 7. Appointment management (front desk).
+// 7. Follow-ups / visit reminders.
+// ---------------------------------------------------------------------------
+receptionRouter.get('/follow-ups', async (_req, res) => {
+  res.json(await loadFollowUpGroups());
+});
+
+receptionRouter.post('/follow-ups', async (req: AuthenticatedRequest, res) => {
+  const body = req.body as {
+    patientId?: string;
+    nextVisitDate?: string;
+    notes?: string;
+    previousVisitDate?: string;
+  };
+  const patientId = body.patientId?.trim() ?? '';
+  const nextVisitDate = body.nextVisitDate?.trim() ?? '';
+
+  if (!patientId) {
+    res.status(400).json({ error: 'A patient is required.' });
+    return;
+  }
+  if (!isValidIsoDate(nextVisitDate)) {
+    res.status(400).json({ error: 'A valid next visit date (YYYY-MM-DD) is required.' });
+    return;
+  }
+
+  const patient = await db.queryOne<{ id: string; full_name: string }>(
+    'SELECT id, full_name FROM patients WHERE id = $1',
+    [patientId],
+  );
+  if (!patient) {
+    res.status(404).json({ error: 'Patient record not found.' });
+    return;
+  }
+
+  let previousVisitDate = body.previousVisitDate?.trim() ?? '';
+  if (previousVisitDate && !isValidIsoDate(previousVisitDate)) {
+    res.status(400).json({ error: 'Previous visit date must be YYYY-MM-DD.' });
+    return;
+  }
+  if (!previousVisitDate) {
+    const lastVisit = await db.queryOne<{ last: string | null }>(
+      "SELECT MAX(appointment_date) AS last FROM appointments WHERE patient_id = $1 AND status <> 'Cancelled'",
+      [patientId],
+    );
+    previousVisitDate = lastVisit?.last ?? '';
+  }
+
+  const id = `fup-${crypto.randomUUID().slice(0, 8)}`;
+  await db.execute(
+    `INSERT INTO patient_followups
+      (id, patient_id, previous_visit_date, next_visit_date, notes, status, created_by, created_by_name, updated_at)
+     VALUES ($1, $2, $3, $4, $5, 'Pending', $6, $7, $8)`,
+    [
+      id,
+      patientId,
+      previousVisitDate,
+      nextVisitDate,
+      (body.notes ?? '').trim(),
+      req.admin?.sub ?? null,
+      req.admin?.name ?? '',
+      new Date().toISOString(),
+    ],
+  );
+  await logStaffActivity(
+    req,
+    'followup.create',
+    'patient',
+    patientId,
+    `Scheduled follow-up for ${patient.full_name} on ${nextVisitDate}`,
+  );
+
+  const row = await db.queryOne<FollowUpRow>(
+    `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+     FROM patient_followups f JOIN patients p ON p.id = f.patient_id WHERE f.id = $1`,
+    [id],
+  );
+  res.status(201).json({ followUp: row ? toFollowUp(row) : null });
+});
+
+receptionRouter.patch('/follow-ups/:id', async (req: AuthenticatedRequest, res) => {
+  const body = req.body as { nextVisitDate?: string; notes?: string; status?: string };
+  const existing = await db.queryOne<FollowUpRow>('SELECT * FROM patient_followups WHERE id = $1', [
+    String(req.params.id),
+  ]);
+  if (!existing) {
+    res.status(404).json({ error: 'Follow-up record not found.' });
+    return;
+  }
+
+  const sets: string[] = [];
+  const values: string[] = [];
+  let i = 1;
+
+  if (body.nextVisitDate !== undefined) {
+    const nextVisitDate = body.nextVisitDate.trim();
+    if (!isValidIsoDate(nextVisitDate)) {
+      res.status(400).json({ error: 'A valid next visit date (YYYY-MM-DD) is required.' });
+      return;
+    }
+    sets.push(`next_visit_date = $${i++}`);
+    values.push(nextVisitDate);
+  }
+  if (body.notes !== undefined) {
+    sets.push(`notes = $${i++}`);
+    values.push(String(body.notes).trim());
+  }
+  if (body.status !== undefined) {
+    if (!FOLLOWUP_STATUSES.includes(body.status)) {
+      res.status(400).json({ error: 'Invalid follow-up status.' });
+      return;
+    }
+    sets.push(`status = $${i++}`);
+    values.push(body.status);
+  }
+  if (sets.length === 0) {
+    res.status(400).json({ error: 'Nothing to update.' });
+    return;
+  }
+
+  sets.push(`updated_at = $${i++}`);
+  values.push(new Date().toISOString());
+  values.push(String(req.params.id));
+  await db.execute(`UPDATE patient_followups SET ${sets.join(', ')} WHERE id = $${i}`, values);
+  await logStaffActivity(
+    req,
+    'followup.update',
+    'followup',
+    String(req.params.id),
+    `Updated follow-up${body.status ? ` → ${body.status}` : ''}${body.nextVisitDate ? ` (next visit ${body.nextVisitDate})` : ''}`,
+  );
+
+  const row = await db.queryOne<FollowUpRow>(
+    `SELECT f.*, p.full_name AS patient_name, p.phone AS patient_phone
+     FROM patient_followups f JOIN patients p ON p.id = f.patient_id WHERE f.id = $1`,
+    [String(req.params.id)],
+  );
+  res.json({ followUp: row ? toFollowUp(row) : null });
+});
+
+receptionRouter.post('/follow-ups/:id/cancel', async (req: AuthenticatedRequest, res) => {
+  const result = await db.execute(
+    "UPDATE patient_followups SET status = 'Cancelled', updated_at = $1 WHERE id = $2",
+    [new Date().toISOString(), String(req.params.id)],
+  );
+  if (result.changes === 0) {
+    res.status(404).json({ error: 'Follow-up record not found.' });
+    return;
+  }
+  await logStaffActivity(req, 'followup.cancel', 'followup', String(req.params.id), 'Cancelled follow-up');
+  res.json({ id: req.params.id, status: 'Cancelled' });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Appointment management (front desk).
 // ---------------------------------------------------------------------------
 receptionRouter.get('/appointments', async (req, res) => {
   const statusFilter = String(req.query.status ?? '').trim();

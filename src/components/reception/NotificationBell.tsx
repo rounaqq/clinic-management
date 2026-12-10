@@ -1,4 +1,4 @@
-import { Bell, CheckCheck, Globe } from 'lucide-react';
+import { Bell, CalendarClock, CheckCheck, Globe } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, type ReceptionNotification } from '../../services/adminApi';
 import { formatDateDdMmYyyy } from '../../utils/date';
@@ -86,7 +86,7 @@ export function NotificationBell() {
         <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:w-96">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Online Bookings
+              Notifications
             </p>
             <button
               type="button"
@@ -103,34 +103,47 @@ export function NotificationBell() {
             {items.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-slate-400">No notifications yet.</p>
             ) : (
-              items.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => void handleMarkRead(n.id)}
-                  className={`flex w-full gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50 ${
-                    n.isRead ? 'opacity-70' : ''
-                  }`}
-                >
-                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-                    <Globe className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate text-xs font-semibold text-[#07162c]">
-                        {n.patientName || 'New booking'}
+              items.map((n) => {
+                const isFollowUp = n.type === 'followup_reminder';
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => void handleMarkRead(n.id)}
+                    className={`flex w-full gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50 ${
+                      n.isRead ? 'opacity-70' : ''
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                        isFollowUp ? 'bg-amber-50 text-amber-600' : 'bg-sky-50 text-sky-600'
+                      }`}
+                    >
+                      {isFollowUp ? <CalendarClock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-xs font-semibold text-[#07162c]">
+                          {n.patientName || (isFollowUp ? 'Follow-up reminder' : 'New booking')}
+                        </span>
+                        {!n.isRead && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />}
                       </span>
-                      {!n.isRead && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />}
+                      {isFollowUp ? (
+                        <span className="mt-0.5 block text-[11px] text-slate-500">{n.message}</span>
+                      ) : (
+                        <>
+                          <span className="mt-0.5 block text-[11px] text-slate-500">
+                            {n.doctorName} · {formatDateDdMmYyyy(n.appointmentDate)} · {n.timeSlot}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-slate-400">
+                            Ref {n.referenceId}
+                          </span>
+                        </>
+                      )}
                     </span>
-                    <span className="mt-0.5 block text-[11px] text-slate-500">
-                      {n.doctorName} · {formatDateDdMmYyyy(n.appointmentDate)} · {n.timeSlot}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] text-slate-400">
-                      Ref {n.referenceId}
-                    </span>
-                  </span>
-                </button>
-              ))
+                  </button>
+                );
+              })
             )}
           </div>
         </div>

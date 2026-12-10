@@ -9,7 +9,6 @@ export function Footer() {
   const copyright = footer.copyright
     .replace(/\{year\}/g, String(currentYear))
     .replace(/\{name\}/g, clinic.name);
-  const emergencyNote = footer.emergencyNote.replace(/\{phone\}/g, clinic.emergencyPhone);
 
   return (
     <footer className="border-t border-white/10 bg-[#061224] text-slate-300">
@@ -139,7 +138,6 @@ export function Footer() {
 
         <div className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 border-t border-white/10 pt-8 text-xs text-slate-400 lg:justify-between">
           <p className="text-center lg:text-left">{copyright}</p>
-          <p className="text-center">{emergencyNote}</p>
           <a
             href={footer.creditUrl}
             target="_blank"

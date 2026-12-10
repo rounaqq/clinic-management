@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  CalendarClock,
   CalendarDays,
   CreditCard,
   Loader2,
@@ -9,6 +10,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import {
   adminApi,
@@ -19,6 +21,7 @@ import {
   type WalkInResult,
 } from '../../services/adminApi';
 import { formatInr } from '../../utils/currency';
+import { formatDateDdMmYyyy } from '../../utils/date';
 
 type LookupState =
   | { status: 'idle' }
@@ -38,6 +41,11 @@ const inputBase =
 const labelBase = 'mb-1 block text-xs font-semibold text-slate-600';
 
 export function ReceptionWalkInPage() {
+  const [searchParams] = useSearchParams();
+  // Set when the desk books directly from a follow-up record.
+  const followupId = searchParams.get('followupId') ?? '';
+  const presetPatientId = searchParams.get('patientId') ?? '';
+
   const [doctors, setDoctors] = useState<ReceptionDoctor[]>([]);
   const [services, setServices] = useState<ReceptionService[]>([]);
 
@@ -55,6 +63,8 @@ export function ReceptionWalkInPage() {
   const [slots, setSlots] = useState<ReceptionSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [visitReason, setVisitReason] = useState('');
+  const [nextVisitDate, setNextVisitDate] = useState('');
+  const [followUpNotes, setFollowUpNotes] = useState('');
 
   const [paymentMethod, setPaymentMethod] = useState<string>('Cash');
   const [paymentStatus, setPaymentStatus] = useState<string>('Paid');
@@ -111,6 +121,23 @@ export function ReceptionWalkInPage() {
     return () => window.clearTimeout(timer);
   }, [phone, email]);
 
+  // Pre-fill the patient when arriving from a follow-up "Book appointment".
+  useEffect(() => {
+    if (!presetPatientId) return;
+    void (async () => {
+      try {
+        const detail = await adminApi.getReceptionPatient(presetPatientId);
+        setPhone(detail.patient.phone);
+        if (detail.patient.email) setEmail(detail.patient.email);
+        setPatientId(detail.patient.id);
+        setFullName(detail.patient.fullName);
+        setDateOfBirth(detail.patient.dateOfBirth);
+      } catch {
+        // Fall back to manual entry if the record cannot be loaded.
+      }
+    })();
+  }, [presetPatientId]);
+
   const loadSlots = useCallback(async () => {
     if (!doctorId || !date) {
       setSlots([]);
@@ -144,6 +171,8 @@ export function ReceptionWalkInPage() {
     setDate(todayIso());
     setTimeSlot('');
     setVisitReason('');
+    setNextVisitDate('');
+    setFollowUpNotes('');
     setPaymentMethod('Cash');
     setPaymentStatus('Paid');
     setError('');
@@ -171,6 +200,9 @@ export function ReceptionWalkInPage() {
         visitReason: visitReason.trim() || undefined,
         paymentMethod,
         paymentStatus,
+        nextVisitDate: nextVisitDate || undefined,
+        followUpNotes: followUpNotes.trim() || undefined,
+        followupId: followupId || undefined,
         patient:
           lookup.status === 'found'
             ? { patientId, phone, email }
@@ -240,6 +272,11 @@ export function ReceptionWalkInPage() {
             Consultation fee {formatInr(success.consultationFee)} · {success.payment.method} ·{' '}
             {success.payment.status}
           </p>
+          {success.followUp && (
+            <p className="mt-1 text-sm text-slate-600">
+              Follow-up scheduled for {formatDateDdMmYyyy(success.followUp.nextVisitDate)}
+            </p>
+          )}
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Button type="button" onClick={() => void handlePrint(success.appointmentId)}>
               <Printer className="h-4 w-4" />
@@ -471,6 +508,52 @@ export function ReceptionWalkInPage() {
                 onChange={(e) => setVisitReason(e.target.value)}
               />
             </div>
+
+            {followupId ? (
+              <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-800">
+                <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Booking from a follow-up record — this appointment is linked to it and the
+                  follow-up will be marked <span className="font-semibold">Visit Scheduled</span>.
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <CalendarClock className="h-3.5 w-3.5 text-[#1d4ed8]" />
+                  <span className="text-xs font-semibold text-slate-600">Follow-up (optional)</span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className={labelBase} htmlFor="wi-next-visit">
+                      Next visit date
+                    </label>
+                    <input
+                      id="wi-next-visit"
+                      className={inputBase}
+                      type="date"
+                      value={nextVisitDate}
+                      onChange={(e) => setNextVisitDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelBase} htmlFor="wi-followup-notes">
+                      Follow-up notes
+                    </label>
+                    <input
+                      id="wi-followup-notes"
+                      className={inputBase}
+                      placeholder="e.g. Review after 2 weeks"
+                      value={followUpNotes}
+                      onChange={(e) => setFollowUpNotes(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  A follow-up is a reminder only — it does not reserve a slot or charge the patient.
+                </p>
+              </div>
+            )}
           </div>
         </section>
       </div>

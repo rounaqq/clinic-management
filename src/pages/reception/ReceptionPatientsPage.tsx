@@ -2,16 +2,20 @@ import {
   CalendarClock,
   CreditCard,
   Loader2,
+  Plus,
   Search,
   ShieldCheck,
   UserRound,
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import {
   adminApi,
+  type FollowUpStatus,
+  type ReceptionFollowUp,
   type ReceptionPatientDetail,
   type ReceptionPatientSummary,
 } from '../../services/adminApi';
@@ -24,11 +28,28 @@ const STATUS_TONE: Record<string, string> = {
   Cancelled: 'border-rose-200 bg-rose-50 text-rose-700',
 };
 
+const FOLLOWUP_STATUS_TONE: Record<string, string> = {
+  Pending: 'border-amber-200 bg-amber-50 text-amber-700',
+  Contacted: 'border-sky-200 bg-sky-50 text-sky-700',
+  'Visit Scheduled': 'border-violet-200 bg-violet-50 text-violet-700',
+  Completed: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  Cancelled: 'border-slate-200 bg-slate-100 text-slate-500',
+};
+
+const FOLLOWUP_STATUS_OPTIONS: FollowUpStatus[] = [
+  'Pending',
+  'Contacted',
+  'Visit Scheduled',
+  'Completed',
+  'Cancelled',
+];
+
 const inputBase =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#07162c] outline-none focus:border-[#1d4ed8] focus:ring-2 focus:ring-blue-100';
 const labelBase = 'mb-1 block text-xs font-semibold text-slate-600';
 
 export function ReceptionPatientsPage() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [patients, setPatients] = useState<ReceptionPatientSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
@@ -44,6 +65,14 @@ export function ReceptionPatientsPage() {
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState('');
+
+  const [newNextVisit, setNewNextVisit] = useState('');
+  const [newFollowNotes, setNewFollowNotes] = useState('');
+  const [addingFollowUp, setAddingFollowUp] = useState(false);
+  const [editingFollowUp, setEditingFollowUp] = useState('');
+  const [editNextVisit, setEditNextVisit] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [busyFollowUp, setBusyFollowUp] = useState('');
 
   const loadList = useCallback(async (term: string) => {
     setListLoading(true);
@@ -111,6 +140,78 @@ export function ReceptionPatientsPage() {
       setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function handleAddFollowUp() {
+    if (!detail || !newNextVisit) return;
+    setAddingFollowUp(true);
+    setError('');
+    try {
+      await adminApi.createReceptionFollowUp({
+        patientId: detail.patient.id,
+        nextVisitDate: newNextVisit,
+        notes: newFollowNotes.trim() || undefined,
+      });
+      setNewNextVisit('');
+      setNewFollowNotes('');
+      void loadDetail(detail.patient.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add the follow-up.');
+    } finally {
+      setAddingFollowUp(false);
+    }
+  }
+
+  async function handleFollowUpStatus(id: string, status: FollowUpStatus) {
+    if (!detail) return;
+    setBusyFollowUp(id);
+    setError('');
+    try {
+      await adminApi.updateReceptionFollowUp(id, { status });
+      void loadDetail(detail.patient.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update the follow-up.');
+    } finally {
+      setBusyFollowUp('');
+    }
+  }
+
+  function startEditFollowUp(f: ReceptionFollowUp) {
+    setEditingFollowUp(f.id);
+    setEditNextVisit(f.nextVisitDate);
+    setEditNotes(f.notes);
+  }
+
+  async function handleSaveFollowUp(id: string) {
+    if (!detail || !editNextVisit) return;
+    setBusyFollowUp(id);
+    setError('');
+    try {
+      await adminApi.updateReceptionFollowUp(id, {
+        nextVisitDate: editNextVisit,
+        notes: editNotes.trim(),
+      });
+      setEditingFollowUp('');
+      void loadDetail(detail.patient.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save the follow-up.');
+    } finally {
+      setBusyFollowUp('');
+    }
+  }
+
+  async function handleCancelFollowUp(id: string) {
+    if (!detail) return;
+    setBusyFollowUp(id);
+    setError('');
+    try {
+      await adminApi.cancelReceptionFollowUp(id);
+      void loadDetail(detail.patient.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel the follow-up.');
+    } finally {
+      setBusyFollowUp('');
     }
   }
 
@@ -313,6 +414,164 @@ export function ReceptionPatientsPage() {
                     </div>
                     {verifyMsg && <p className="mt-2 text-xs font-medium text-emerald-700">{verifyMsg}</p>}
                   </div>
+                )}
+              </div>
+
+              {/* Follow-ups */}
+              <div className="rounded-xl border border-slate-200 bg-white">
+                <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+                  <CalendarClock className="h-4 w-4 text-[#1d4ed8]" />
+                  <h3 className="font-display text-sm font-bold text-[#07162c]">Follow-ups</h3>
+                </div>
+
+                <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[180px_1fr_auto] sm:items-end">
+                  <div>
+                    <label className={labelBase} htmlFor="fu-next">
+                      Next visit date
+                    </label>
+                    <input
+                      id="fu-next"
+                      type="date"
+                      className={inputBase}
+                      value={newNextVisit}
+                      onChange={(e) => setNewNextVisit(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelBase} htmlFor="fu-notes">
+                      Follow-up notes
+                    </label>
+                    <input
+                      id="fu-notes"
+                      className={inputBase}
+                      placeholder="e.g. Review blood report, fasting required"
+                      value={newFollowNotes}
+                      onChange={(e) => setNewFollowNotes(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={() => void handleAddFollowUp()}
+                    disabled={addingFollowUp || !newNextVisit}
+                  >
+                    {addingFollowUp ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" /> Add
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {detail.followUps.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-sm text-slate-400">No follow-ups scheduled.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {detail.followUps.map((f) => {
+                      const busy = busyFollowUp === f.id;
+                      const editing = editingFollowUp === f.id;
+                      return (
+                        <li key={f.id} className="px-4 py-3">
+                          {editing ? (
+                            <div className="grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end">
+                              <div>
+                                <label className={labelBase}>Next visit date</label>
+                                <input
+                                  type="date"
+                                  className={inputBase}
+                                  value={editNextVisit}
+                                  onChange={(e) => setEditNextVisit(e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelBase}>Follow-up notes</label>
+                                <input
+                                  className={inputBase}
+                                  value={editNotes}
+                                  onChange={(e) => setEditNotes(e.target.value)}
+                                />
+                              </div>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  onClick={() => void handleSaveFollowUp(f.id)}
+                                  disabled={busy || !editNextVisit}
+                                >
+                                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                                </Button>
+                                <Button type="button" variant="outline" onClick={() => setEditingFollowUp('')}>
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-semibold text-[#07162c]">
+                                    Next: {formatDateDdMmYyyy(f.nextVisitDate)}
+                                  </span>
+                                  <span
+                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                      FOLLOWUP_STATUS_TONE[f.status] ??
+                                      'border-slate-200 bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {f.status}
+                                  </span>
+                                </div>
+                                {f.previousVisitDate && (
+                                  <p className="mt-0.5 text-[11px] text-slate-400">
+                                    Previous visit {formatDateDdMmYyyy(f.previousVisitDate)}
+                                  </p>
+                                )}
+                                {f.notes && <p className="mt-1 text-xs text-slate-600">{f.notes}</p>}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-[#07162c] outline-none focus:border-[#1d4ed8]"
+                                  value={f.status}
+                                  onChange={(e) =>
+                                    void handleFollowUpStatus(f.id, e.target.value as FollowUpStatus)
+                                  }
+                                  disabled={busy || f.status === 'Cancelled'}
+                                >
+                                  {FOLLOWUP_STATUS_OPTIONS.map((s) => (
+                                    <option key={s} value={s}>
+                                      {s}
+                                    </option>
+                                  ))}
+                                </select>
+                                <Button type="button" variant="outline" onClick={() => startEditFollowUp(f)}>
+                                  Edit
+                                </Button>
+                                <Button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(
+                                      `/reception/walk-in?patientId=${detail.patient.id}&followupId=${f.id}`,
+                                    )
+                                  }
+                                  disabled={f.status === 'Cancelled' || f.status === 'Completed'}
+                                >
+                                  Book appointment
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => void handleCancelFollowUp(f.id)}
+                                  disabled={busy || f.status === 'Cancelled'}
+                                >
+                                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cancel'}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </div>
 
